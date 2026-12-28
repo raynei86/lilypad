@@ -1,7 +1,8 @@
 ## The music in a score, as the parser reads it.
 ##
 ## Everything stays as written. Octaves in particular are not worked out: inside `\relative` they
-## depend on the notes before, and for a variable also on where it is used.
+## depend on the notes before, and for a variable also on where it is used. The same goes for the
+## pitch of a bare duration.
 
 import std/[options, rationals, strutils]
 
@@ -21,12 +22,13 @@ type
     octave*: int ## Octave marks: 1 for each `'`, -1 for each `,`.
 
   Duration* = object
-    base*: int ## 1 for a whole note, 4 for a quarter note and so on.
+    log*: int ## 0 for a whole note, 1 for a half, 2 for a quarter; -1 to -3 for `\breve`,
+              ## `\longa` and `\maxima`.
     dots*: int
     factor*: Rational[int] ## What the length is multiplied by, as in `R1*4`. Usually 1.
 
   Note* = object
-    pitch*: Pitch
+    pitch*: Option[Pitch] ## None for a bare duration, which repeats the note before it.
     duration*: Duration
     tied*: bool ## Tied to the next note.
 
@@ -34,6 +36,7 @@ type
     rkRest = "r"
     rkFullMeasure = "R"
     rkSpacer = "s"
+    rkSkip = "\\skip "
 
   Rest* = object
     kind*: RestKind
@@ -47,7 +50,7 @@ type
     beats*, unit*: int ## 3 and 4 for `\time 3/4`.
 
   MusicKind* = enum
-    mkNote, mkRest, mkKey, mkTime, mkClef, mkSequence, mkRelative
+    mkNote, mkRest, mkKey, mkTime, mkClef, mkSequence, mkRelative, mkFixed
 
   Music* = object
     case kind*: MusicKind
@@ -61,11 +64,13 @@ type
       time*: TimeSignature
     of mkClef:
       clef*: string
-    of mkSequence:
-      items*: seq[Music]
-    of mkRelative:
+    of mkSequence, mkRelative, mkFixed: # a fixed block without a reference is `\absolute`
       reference*: Option[Pitch] ## The `c''` in `\relative c'' { }`.
-      body*: seq[Music]
+      items*: seq[Music]
+
+const
+  Blocks* = {mkSequence, mkRelative, mkFixed}
+  LongNotes* = ["\\breve", "\\longa", "\\maxima"] ## For the logarithms -1, -2 and -3.
 
 func `$`*(pitch: Pitch): string =
   ## The pitch in LilyPond's default note names.
@@ -74,25 +79,31 @@ func `$`*(pitch: Pitch): string =
   $pitch.step & accidental.repeat(abs(pitch.alter)) & mark.repeat(abs(pitch.octave))
 
 func `$`*(duration: Duration): string =
-  result = $duration.base & ".".repeat(duration.dots)
+  result = if duration.log < 0: LongNotes[-duration.log - 1] else: $(1 shl duration.log)
+  result.add ".".repeat(duration.dots)
   if duration.factor != 1 // 1:
     result.add "*" & $duration.factor.num
     if duration.factor.den != 1:
       result.add "/" & $duration.factor.den
 
-func `$`*(music: Music): string
-
-func bracedList(items: seq[Music]): string =
-  result = "{ "
-  for item in items:
-    result.add $item & " "
-  result.add "}"
+func blockPrefix*(music: Music): string =
+  ## What stands before the opening brace of a block.
+  case music.kind
+  of mkRelative: result = "\\relative "
+  of mkFixed: result = if music.reference.isSome: "\\fixed " else: "\\absolute "
+  else: result = ""
+  if music.kind in Blocks and music.reference.isSome:
+    result.add $music.reference.get & " "
 
 func `$`*(music: Music): string =
   ## The music in LilyPond syntax, with every duration written out.
   case music.kind
   of mkNote:
-    result = $music.note.pitch & $music.note.duration & (if music.note.tied: " ~" else: "")
+    if music.note.pitch.isSome:
+      result = $music.note.pitch.get
+    result.add $music.note.duration
+    if music.note.tied:
+      result.add " ~"
   of mkRest:
     result = $music.rest.kind & $music.rest.duration
   of mkKey:
@@ -101,10 +112,8 @@ func `$`*(music: Music): string =
     result = "\\time " & $music.time.beats & "/" & $music.time.unit
   of mkClef:
     result = "\\clef \"" & music.clef & "\""
-  of mkSequence:
-    result = bracedList(music.items)
-  of mkRelative:
-    result = "\\relative "
-    if music.reference.isSome:
-      result.add $music.reference.get & " "
-    result.add bracedList(music.body)
+  of Blocks:
+    result = music.blockPrefix & "{ "
+    for item in music.items:
+      result.add $item & " "
+    result.add "}"

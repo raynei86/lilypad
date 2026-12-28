@@ -1,4 +1,4 @@
-import std/[options, parseopt, strutils]
+import std/[parseopt, strutils]
 import lilypad/[lexer, music, parser]
 
 const Usage = """
@@ -19,15 +19,9 @@ proc printTokens(path: string) =
 proc printTree(items: seq[Music], indent = "") =
   ## Prints music as LilyPond source, with one element per line.
   for item in items:
-    case item.kind
-    of mkSequence:
-      echo indent, "{"
+    if item.kind in Blocks:
+      echo indent, item.blockPrefix, "{"
       printTree(item.items, indent & "  ")
-      echo indent, "}"
-    of mkRelative:
-      let reference = if item.reference.isSome: $item.reference.get & " " else: ""
-      echo indent, "\\relative ", reference, "{"
-      printTree(item.body, indent & "  ")
       echo indent, "}"
     else:
       echo indent, item

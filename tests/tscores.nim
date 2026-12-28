@@ -12,11 +12,10 @@ proc count(tokens: seq[Token], kind: TokenKind): int =
 proc countNotes(items: seq[Music]): int =
   ## Counts notes and rests.
   for item in items:
-    case item.kind
-    of mkNote, mkRest: inc result
-    of mkSequence: result += countNotes(item.items)
-    of mkRelative: result += countNotes(item.body)
-    else: discard
+    if item.kind in {mkNote, mkRest}:
+      inc result
+    elif item.kind in Blocks:
+      result += countNotes(item.items)
 
 proc parseVariable(score, name, before: string): seq[Music] =
   ## Parses a single variable, using only the part of the score above the line `before`.

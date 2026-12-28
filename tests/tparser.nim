@@ -58,9 +58,31 @@ suite "durations":
   test "multiplying by a fraction over zero is an error":
     checkFails("{ c4*1/0 }", 1, 8, "zero")
 
+  test "a note can be longer than a whole note":
+    check parsed("{ c4 d\\breve. e f\\longa*2 g\\maxima }") ==
+      "{ c4 d\\breve. e\\breve. f\\longa*2 g\\maxima }"
+
+  test "a bare duration repeats the note before it":
+    check parsed("{ c'8 8 8. d }") == "{ c'8 8 8. d8. }"
+    check parsed("{ c'4 \\breve 1 }") == "{ c'4 \\breve 1 }"
+    check parsed("{ c8 \\f 8 8 d }") == "{ c8 8 8 d8 }"
+
+  test "a repeated note can be tied":
+    check parsed("{ c4~ 8~ 8 }") == "{ c4 ~ 8 ~ 8 }"
+
 suite "rests":
   test "rests, full-measure rests and spacers differ":
     check parsed("{ r4 R1 s2. }") == "{ r4 R1 s2. }"
+
+  test "a skip takes up time but does not change the next duration":
+    check parsed("{ c8 \\skip 2 d \\skip 2*8 e }") == "{ c8 \\skip 2 d8 \\skip 2*8 e8 }"
+
+  test "a note with \\rest is a rest":
+    check parsed("{ b4\\rest c }") == "{ r4 c4 }"
+    check warnings("{ b4\\rest c }").len == 0
+
+  test "\\rest needs a note":
+    checkFails("{ r4 \\rest }", 1, 6, "\\rest has to follow a note")
 
 suite "ties":
   test "a tilde ties the note before it":
@@ -119,6 +141,18 @@ suite "relative":
 
   test "relative needs music":
     checkFails("{ \\relative c' }", 1, 16, "expected music after \\relative")
+
+suite "absolute and fixed":
+  test "an absolute block stays apart from the relative music around it":
+    check parsed("\\relative c' { c4 \\absolute { c''4 d'' } e4 }") ==
+      "\\relative c' { c4 \\absolute { c''4 d''4 } e4 }"
+
+  test "a fixed block keeps its reference pitch":
+    check parsed("{ \\fixed c' { c4 d } }") == "{ \\fixed c' { c4 d4 } }"
+    check parsed("mel = \\fixed c' { c4 d }\n\\mel") == "\\fixed c' { c4 d4 }"
+
+  test "a fixed block needs its reference pitch":
+    checkFails("{ \\fixed { c4 } }", 1, 10, "unexpected {")
 
 suite "languages":
   test "English note names":
@@ -183,6 +217,11 @@ suite "variables":
   test "a name without a value is an error":
     checkFails("mel { c4 }", 1, 5, "expected = after mel")
     checkFails("mel = ", 1, 7, "unexpected end of input")
+
+  test "a variable can be used with a dollar sign":
+    check parsed("mel = { c'4 }\n{ e'4 $mel d' }") == "{ e'4 { c'4 } d'4 }"
+    check parsed("mel = { c'4 }\n{ \\tag #'x $mel \\foo $mel }") == "{ { c'4 } { c'4 } }"
+    check warnings("{ c4 $foo }") == @["1:6: warning: skipped Scheme expression"]
 
 suite "score and contexts":
   test "a score block is looked through":
@@ -291,6 +330,14 @@ suite "marks on notes":
     check parsed("{ cis!4 d'?8 e4:16 }") == "{ cis4 d'8 e4 }"
     check warnings("{ cis!4 d'?8 e4:16 }") == @[
       "1:6: warning: skipped cautionary accidental (2 times)", "1:16: warning: skipped tremolo"]
+
+  test "octave checks are skipped with a warning":
+    check parsed("{ c'4 e'='4 f'!=''8 g= }") == "{ c'4 e'4 f'8 g8 }"
+    check "1:9: warning: skipped octave check (3 times)" in warnings("{ c'4 e'='4 f'!=''8 g= }")
+
+  test "the second pitch of a trill is not a note":
+    let source = "{ \\pitchedTrill c'2 \\startTrillSpan es' d'4 \\startTrillSpan e' }"
+    check parsed(source) == "{ c'2 d'4 e'4 }"
 
   test "a tie may come after other marks":
     check parsed("{ c4->)\\mf~ c }") == "{ c4 ~ c4 }"
