@@ -38,6 +38,70 @@ suite "symbols":
   test "a NUL byte is an error, not the end of input":
     checkFails("{\0}", 1, 2)
 
+suite "words and commands":
+  test "a word may contain non-ASCII letters":
+    check kinds("cis été") == @[tkWord, tkWord]
+    check texts("cis été") == @["cis", "été"]
+
+  test "a dash or underscore joins two letters into one word":
+    check texts("c-sharp foo_bar") == @["c-sharp", "foo_bar"]
+
+  test "a dash or underscore elsewhere is a symbol":
+    check texts("c-. c_( c--") == @["c", "-", ".", "c", "_", "(", "c", "-", "-"]
+
+  test "a word ends at a digit":
+    check kinds("foo1") == @[tkWord, tkInt]
+
+  test "a command's text has no backslash":
+    check kinds("\\relative \\foo-bar") == @[tkCommand, tkCommand]
+    check texts("\\relative \\foo-bar") == @["relative", "foo-bar"]
+
+  test "a command may be a number":
+    check kinds("\\12") == @[tkCommand]
+    check texts("\\12") == @["12"]
+
+  test "a command may be a single symbol":
+    check kinds("\\< \\\\") == @[tkCommand, tkCommand]
+    check texts("\\<\\!\\(\\\\") == @["<", "!", "(", "\\"]
+
+  test "a backslash before anything else is an error":
+    checkFails("c \\ d", 1, 3)
+    checkFails("c \\", 1, 3)
+
+suite "numbers":
+  test "a dotted duration is an integer and dots":
+    check kinds("4..") == @[tkInt, tkDot, tkDot]
+    check texts("16.") == @["16", "."]
+
+  test "digits on both sides of a dot make a real":
+    check kinds("4.5") == @[tkReal]
+    check texts("10.25") == @["10.25"]
+
+  test "a minus sign is not part of the number":
+    check kinds("-1") == @[tkDash, tkInt]
+
+  test "a note splits into pitch, octave, duration and dot":
+    check kinds("cis'4.") == @[tkWord, tkQuote, tkInt, tkDot]
+
+suite "strings":
+  test "a string's text has no quotes":
+    check kinds("\"Allegro % {\"") == @[tkString]
+    check texts("\"Allegro % {\" \"\"") == @["Allegro % {", ""]
+
+  test "escapes are resolved":
+    check texts("""  "a\"b\\c\nd\te\'f"  """) == @["a\"b\\c\nd\te'f"]
+
+  test "a backslash before any other character is kept":
+    check texts("""  "a\qb"  """) == @["a\\qb"]
+
+  test "a string can span lines":
+    check texts("\"a\nb\"") == @["a\nb"]
+    check positions("\"a\nb\" c") == @[(1, 1), (2, 4)]
+
+  test "an unclosed string is reported where it opens":
+    checkFails("c\n \"abc", 2, 2)
+    checkFails("\"abc\\", 1, 1)
+
 suite "whitespace and comments":
   test "empty and blank sources have no tokens":
     check tokenize("").len == 0
