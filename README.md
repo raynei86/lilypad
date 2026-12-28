@@ -2,7 +2,7 @@
 
 A command-line tool to turn LilyPond files into MusicXML.
 
-It can't convert anything yet. So far it only splits a LilyPond file into tokens.
+It can't convert anything yet. So far it can read files with a single voice, without chords.
 
 ## Installation
 
@@ -25,10 +25,10 @@ nimble build
 
 This leaves the binary in the project directory, so run it as `./lilypad`.
 
-To check that it works, print the tokens of a LilyPond file:
+To check that it works, print the music in a LilyPond file as lilypad reads it:
 
 ```sh
-lilypad --tokens score.ly
+lilypad --tree score.ly
 ```
 
 ## AI statement

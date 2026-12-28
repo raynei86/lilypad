@@ -1,7 +1,7 @@
 # Working on lilypad
 
-A Nim command-line tool to turn LilyPond files into MusicXML. The lexer is done. The parser and the
-MusicXML output don't exist yet.
+A Nim command-line tool to turn LilyPond files into MusicXML. The lexer is done. The
+parser reads a single voice without chords. The MusicXML output doesn't exist yet.
 
 ## Commands
 
@@ -10,6 +10,7 @@ nimble build                 # build ./lilypad
 nimble test                  # run every tests/t*.nim
 nim c -r tests/tlexer.nim    # run one test file
 ./lilypad --tokens score.ly  # see what the lexer makes of a file
+./lilypad --tree score.ly    # see what the parser makes of it
 ```
 
 Code has to work with Nim 2.2.10. Nimble may use a newer version than the `nim` on your `PATH`.
@@ -18,8 +19,11 @@ Code has to work with Nim 2.2.10. Nimble may use a newer version than the `nim` 
 
 - `src/lilypad.nim`: command-line arguments and error messages
 - `src/lilypad/lexer.nim`: source text to tokens
-- `tests/tlexer.nim`, `tests/tcli.nim`: tests for the two files above
-- `tests/tscores.nim`: runs the lexer over the real scores in `tests/scores`
+- `src/lilypad/parser.nim`: tokens to music, with warnings for what it skipped
+- `src/lilypad/music.nim`: the types for that music, which the export will use too
+- `src/lilypad/notenames.nim`: note names in Dutch, English and German
+- `tests/tlexer.nim`, `tests/tparser.nim`, `tests/tcli.nim`: tests for each part
+- `tests/tscores.nim`: runs the lexer and parser over the real scores in `tests/scores`
 
 ## Rules
 
@@ -35,6 +39,10 @@ Code has to work with Nim 2.2.10. Nimble may use a newer version than the `nim` 
 
 - The lexer doesn't recognise note names, because they depend on `\language`. That is the parser's
   job.
-- The parser should call `next()` for one token at a time. Lyrics and markup need their own lexer
-  modes, and only the parser knows when to switch. Those modes don't exist yet, so characters such
-  as `;` in lyrics raise a `SourceError`.
+- The parser calls `next()` for one token at a time. Lyrics and markup need their own lexer modes,
+  and only the parser knows when to switch. Those modes don't exist yet, so characters such as `;`
+  in lyrics raise a `SourceError`.
+- The parser keeps octaves as written. Inside `\relative` they depend on where a variable is used,
+  so they have to be worked out in a separate pass.
+- The parser guesses where the arguments of an unknown command end. When it can't tell, it should
+  stop with an error rather than drop a note.
