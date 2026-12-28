@@ -33,6 +33,7 @@ const
   Modes = ["major", "minor", "ionian", "dorian", "phrygian", "lydian", "mixolydian", "aeolian",
     "locrian"]
   Rests = ["r", "R", "s"]
+  ChordRepetition = "q"
   # `\include` with one of these does the same as `\language`.
   LanguageFiles = ["arabic.ly", "bagpipe.ly", "catalan.ly", "deutsch.ly", "english.ly",
     "espanol.ly", "español.ly", "français.ly", "italiano.ly", "makam.ly", "nederlands.ly",
@@ -136,7 +137,8 @@ proc atPitch(parser: Parser): bool =
   parser.token.kind == tkWord and findPitch(parser.language, parser.token.text).isSome
 
 proc atNote(parser: Parser): bool =
-  parser.atPitch or (parser.token.kind == tkWord and parser.token.text in Rests)
+  parser.atPitch or (parser.token.kind == tkWord and
+    (parser.token.text in Rests or parser.token.text == ChordRepetition))
 
 proc parsePitch(parser: var Parser): Pitch =
   if parser.token.kind != tkWord:
@@ -400,6 +402,34 @@ proc parseMusic(parser: var Parser, after: string): seq[Music] =
     parser.parseItem(result)
     goesOn = result.len == 0 and not (start.kind == tkCommand and start.text in OtherModes)
 
+proc parseChord(parser: var Parser, items: var seq[Music]) =
+  ## Reads a chord such as `<c e g>4`. Adds nothing for one without pitches, which takes no time and
+  ## is only there to carry marks.
+  let start = parser.token
+  parser.advance()
+  var note: Note
+  while parser.token.kind != tkCloseAngle:
+    let part = parser.token
+    case part.kind
+    of tkWord:
+      note.pitches.add parser.parsePitch()
+    of tkTilde:
+      parser.fail("ties inside a chord are not supported yet")
+    of tkEof:
+      failAt(start.line, start.col, "unclosed <")
+    else: # marks and tweaks are skipped as usual
+      var others: seq[Music]
+      parser.parseItem(others)
+      if others.len > 0:
+        failAt(part.line, part.col, "a chord can only hold pitches")
+  parser.advance()
+  if note.pitches.len > 0 or parser.atDuration:
+    note.duration = parser.parseDuration(start)
+  if note.pitches.len > 0:
+    items.add Music(kind: mkNote, note: note)
+  elif parser.token.kind == tkTilde: # would tie the note before the chord
+    parser.fail("a tie has to follow a note")
+
 proc parseSequence(parser: var Parser): Music =
   let start = parser.token
   parser.advance()
@@ -452,7 +482,7 @@ proc parseCommand(parser: var Parser, items: var seq[Music]) =
   of "absolute", "fixed": items.add parser.parseBlock(mkFixed, command.text)
   of "skip": items.add parser.parseSkip()
   of "rest":
-    if items.len == 0 or items[^1].kind != mkNote:
+    if items.len == 0 or items[^1].kind != mkNote or items[^1].note.pitches.len > 1:
       failAt(command.line, command.col, "\\rest has to follow a note")
     let duration = items[^1].note.duration
     items[^1] = Music(kind: mkRest, rest: Rest(kind: rkRest, duration: duration))
@@ -501,6 +531,8 @@ proc parseItem(parser: var Parser, items: var seq[Music]) =
   else:
     case parser.token.kind
     of tkWord:
+      if parser.token.text == ChordRepetition:
+        parser.fail("repeating a chord with q is not supported yet")
       items.add(if parser.token.text in Rests: parser.parseRest() else: parser.parseNote())
     of tkCommand:
       parser.parseCommand(items)
@@ -522,7 +554,7 @@ proc parseItem(parser: var Parser, items: var seq[Music]) =
       parser.warnSkipped(parser.token, "Scheme expression")
       parser.advance()
     of tkOpenAngle:
-      parser.fail("chords are not supported yet")
+      parser.parseChord(items)
     of tkOpenDoubleAngle:
       parser.fail("simultaneous music is not supported yet")
     else:

@@ -70,6 +70,73 @@ suite "durations":
   test "a repeated note can be tied":
     check parsed("{ c4~ 8~ 8 }") == "{ c4 ~ 8 ~ 8 }"
 
+suite "chords":
+  test "a chord has several pitches and one duration":
+    check parsed("{ <c e g>4 <d, fis'>8. }") == "{ <c e g>4 <d, fis'>8. }"
+
+  test "a missing duration carries over between chords and notes":
+    check parsed("{ c8 <d f> e <f a>2 g }") == "{ c8 <d f>8 e8 <f a>2 g2 }"
+
+  test "a bare duration repeats the chord before it":
+    check parsed("{ <c e>4 8 }") == "{ <c e>4 8 }"
+
+  test "a chord can be tied":
+    check parsed("{ <c e>4~ <c e> }") == "{ <c e>4 ~ <c e>4 }"
+
+  test "a chord with one pitch is a note":
+    check parsed("{ <c>4 }") == "{ c4 }"
+
+  test "a chord can stand wherever a note can":
+    check parsed("mel = <c e>4\n{ \\mel }") == "{ <c e>4 }"
+    check parsed("{ \\repeat unfold 4 <c e>8 }") == "{ <c e>8 }"
+    check parsed("\\relative <c' e>4") == "\\relative { <c' e>4 }"
+
+  test "a chord without pitches is left out, but its duration carries over":
+    check parsed("{ <>\\p c8 <> d }") == "{ c8 d8 }"
+    check parsed("{ <>2 c }") == "{ c2 }"
+
+  test "a chord without pitches needs no duration after a skipped block":
+    check parsed("harm = \\chordmode { c1 } { <>\\p c'4 }") == "{ c'4 }"
+
+  test "a chord without pitches cannot be tied":
+    checkFails("{ c4 <>~ c }", 1, 8, "a tie has to follow a note")
+
+  test "marks on a chord are skipped with a warning":
+    check parsed("{ <c e>4-.( <d f>)^\"hi\" }") == "{ <c e>4 <d f>4 }"
+
+  test "marks inside a chord are skipped with a warning":
+    check parsed("{ <c-1 es!-> g\\5>4 }") == "{ <c ees g>4 }"
+    check warnings("{ <c-1 es!-> g\\5>4 }") == @[
+      "1:5: warning: skipped articulation, fingering or text (2 times)",
+      "1:10: warning: skipped cautionary accidental",
+      "1:15: warning: skipped unknown command \\5"]
+
+  test "tweaks inside a chord are skipped with a warning":
+    check parsed("{ <c \\tweak color #red e>4 }") == "{ <c e>4 }"
+    check warnings("{ <c \\tweak color #red e>4 }") == @[
+      "1:6: warning: skipped unknown command \\tweak"]
+
+  test "anything else inside a chord is an error":
+    checkFails("{ <c4 e>4 }", 1, 5, "a chord can only hold pitches")
+    checkFails("{ <c <e g> >4 }", 1, 6, "a chord can only hold pitches")
+    checkFails("{ <c { e }>4 }", 1, 6, "a chord can only hold pitches")
+    checkFails("mel = { d4 } { <c \\mel>4 }", 1, 19, "a chord can only hold pitches")
+    checkFails("{ <c r>4 }", 1, 6, "unknown note name \"r\"")
+
+  test "\\rest does not go with a chord":
+    checkFails("{ <c e>4\\rest }", 1, 9, "\\rest has to follow a note")
+    checkFails("{ <c\\rest e>4 }", 1, 5, "\\rest has to follow a note")
+
+  test "an unclosed chord is reported where it opens":
+    checkFails("{ c4 <c e", 1, 6, "unclosed <")
+
+  test "ties inside a chord stop the parser":
+    checkFails("{ <c~ e>4 <c g> }", 1, 5, "ties inside a chord are not supported yet")
+
+  test "repeating a chord with q stops the parser":
+    checkFails("{ <c e>4 q }", 1, 10, "repeating a chord with q is not supported yet")
+    checkFails("{ <c e>4 \\omit q8 }", 1, 16, "repeating a chord with q is not supported yet")
+
 suite "rests":
   test "rests, full-measure rests and spacers differ":
     check parsed("{ r4 R1 s2. }") == "{ r4 R1 s2. }"
@@ -418,9 +485,6 @@ suite "parts without music":
     checkFails("\\header { title = \"x\"", 1, 9, "unclosed {")
 
 suite "more than one voice":
-  test "chords stop the parser":
-    checkFails("{ c4 <c e>4 }", 1, 6, "chords are not supported yet")
-
   test "simultaneous music stops the parser":
     checkFails("\\new Staff << { c4 } >>", 1, 12, "simultaneous music is not supported yet")
 

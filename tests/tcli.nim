@@ -58,9 +58,9 @@ suite "lilypad --tree":
     let (output, _) = execCmdEx(quoteShellCommand([binary, "--tree", path]), options = {})
     check output == "{\n  c4\n}\n"
 
-  test "stops at a chord and names the place":
-    let path = score("{ <c e>4 }")
-    check run("--tree", path) == (path & ":1:3: chords are not supported yet\n", 1)
+  test "stops at simultaneous music and names the place":
+    let path = score("{ << c4 e4 >> }")
+    check run("--tree", path) == (path & ":1:3: simultaneous music is not supported yet\n", 1)
 
   test "cannot be combined with --tokens":
     let (output, exitCode) = run("--tree", "--tokens", score("c"))

@@ -10,7 +10,7 @@ proc count(tokens: seq[Token], kind: TokenKind): int =
   tokens.countIt(it.kind == kind)
 
 proc countNotes(items: seq[Music]): int =
-  ## Counts notes and rests.
+  ## Counts notes, chords and rests.
   for item in items:
     if item.kind in {mkNote, mkRest}:
       inc result
@@ -59,18 +59,25 @@ suite "parsing one voice from a real score":
   test "the soprano of Fairest Isle, with German note names":
     check parseVariable("FairestIsle", "sopranoMelody", "text =").countNotes == 94
 
+  test "the upper voices of Gymnopédie No. 1, with chords":
+    check parseVariable("gymnopedie_1", "top", "middle =").countNotes == 85
+    check parseVariable("gymnopedie_1", "middle", "bottom =").countNotes == 92
+
+  test "the right hand of Bach's prelude, which ends in a chord":
+    check parseVariable("wtk1-prelude1", "right", "left =").countNotes == 479
+
+  test "the soprano of Bach's fugue, which ends in a chord":
+    check parseVariable("wtk1-fugue1", "soprane", "alt =").countNotes == 240
+
 suite "parsing whole scores with several voices":
-  # Once chords and simultaneous music are supported, these should parse to the end.
-  for (name, line, message) in [("anna-magdalena-04", 69, "simultaneous music"),
-      ("Chop-28-20", 68, "chords"), ("division-violin-02", 128, "simultaneous music"),
-      ("GoodKingWenceslas", 22, "simultaneous music"), ("gymnopedie_1", 91, "chords"),
-      ("Old100-orig", 133, "simultaneous music"), ("PineappleRag", 36, "chords"),
-      ("bach_siciliano_bmv_1031", 143, "simultaneous music"),
-      ("wtk1-fugue1", 101, "chords"), ("wtk1-prelude1", 95, "chords")]:
-    test name & " stops at the first " & message:
+  # Once simultaneous music is supported, these should parse to the end.
+  for (name, line) in [("anna-magdalena-04", 69), ("Chop-28-20", 68), ("division-violin-02", 128),
+      ("GoodKingWenceslas", 22), ("gymnopedie_1", 218), ("Old100-orig", 133), ("PineappleRag", 41),
+      ("bach_siciliano_bmv_1031", 143), ("wtk1-fugue1", 177), ("wtk1-prelude1", 102)]:
+    test name & " stops at the first simultaneous music":
       try:
         discard parse(readFile(Scores / name & ".ly"))
         fail()
       except SourceError as e:
         check e.line == line
-        check message in e.msg
+        check "simultaneous music" in e.msg
