@@ -31,6 +31,9 @@ To check that it works, print the tokens of a LilyPond file:
 lilypad --tokens score.ly
 ```
 
+## AI statement
+This project is heavily AI assisted.
+
 ## License
 
 GPL-3.0-only. The scores in `tests/scores` are in the public domain.
