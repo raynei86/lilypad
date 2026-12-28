@@ -11,8 +11,12 @@ type
     lexer: Lexer
     token: Token ## The next token to read.
     duration: Duration ## The last duration, for notes that leave theirs out.
+    language: Language
 
-const MaxNumber = 1_000_000 # far more than music needs, and small enough to multiply safely
+const
+  MaxNumber = 1_000_000 # far more than music needs, and small enough to multiply safely
+  Modes = ["major", "minor", "ionian", "dorian", "phrygian", "lydian", "mixolydian", "aeolian",
+    "locrian"]
 
 proc advance(parser: var Parser) =
   parser.token = parser.lexer.next()
@@ -67,9 +71,14 @@ proc parseDuration(parser: var Parser): Duration =
       parser.duration.factor = factor
   result = parser.duration
 
+proc atPitch(parser: Parser): bool =
+  parser.token.kind == tkWord and findPitch(parser.language, parser.token.text).isSome
+
 proc parsePitch(parser: var Parser): Pitch =
-  let found = findPitch(parser.token.text)
-  if parser.token.kind != tkWord or found.isNone:
+  if parser.token.kind != tkWord:
+    parser.failUnexpected()
+  let found = findPitch(parser.language, parser.token.text)
+  if found.isNone:
     parser.fail("unknown note name " & escape(parser.token.text))
   result = found.get
   parser.advance()
@@ -86,7 +95,50 @@ proc parseRest(parser: var Parser): Music =
   parser.advance()
   result = Music(kind: mkRest, rest: Rest(kind: kind, duration: parser.parseDuration()))
 
+proc parseKey(parser: var Parser): Music =
+  let tonic = parser.parsePitch()
+  if parser.token.kind != tkCommand or parser.token.text notin Modes:
+    parser.fail("expected a mode such as \\major")
+  result = Music(kind: mkKey, key: Key(tonic: tonic, mode: parser.token.text))
+  parser.advance()
+
+proc parseTime(parser: var Parser): Music =
+  let beats = parser.parseNumber()
+  if parser.token.kind != tkSlash:
+    parser.failUnexpected()
+  parser.advance()
+  if parser.token.text == "0":
+    parser.fail("a time signature cannot end in zero")
+  result = Music(kind: mkTime, time: TimeSignature(beats: beats, unit: parser.parseNumber()))
+
+proc parseClef(parser: var Parser): Music =
+  if parser.token.kind notin {tkWord, tkString}:
+    parser.failUnexpected()
+  result = Music(kind: mkClef, clef: parser.token.text)
+  parser.advance()
+
+proc parseLanguage(parser: var Parser) =
+  ## Reads the name from `\language "english"` or `\include "english.ly"`.
+  if parser.token.kind != tkString:
+    parser.failUnexpected()
+  var name = parser.token.text
+  name.removeSuffix(".ly")
+  try:
+    parser.language = parseEnum[Language](name)
+  except ValueError:
+    parser.fail("note names in " & escape(name) & " are not supported")
+  parser.advance()
+
 proc parseItem(parser: var Parser, items: var seq[Music])
+
+proc parseMusic(parser: var Parser, command: string): Music =
+  ## Reads the music that `command` needs after it.
+  var items: seq[Music]
+  while items.len == 0:
+    if parser.token.kind in {tkCloseBrace, tkEof}:
+      parser.fail("expected music after \\" & command)
+    parser.parseItem(items)
+  result = items[0]
 
 proc parseSequence(parser: var Parser): Music =
   let start = parser.token
@@ -98,12 +150,33 @@ proc parseSequence(parser: var Parser): Music =
     parser.parseItem(result.items)
   parser.advance()
 
+proc parseRelative(parser: var Parser): Music =
+  result = Music(kind: mkRelative)
+  if parser.atPitch:
+    result.reference = some parser.parsePitch()
+  let music = parser.parseMusic("relative")
+  result.body = if music.kind == mkSequence: music.items else: @[music]
+
+proc parseCommand(parser: var Parser, items: var seq[Music]) =
+  let command = parser.token
+  parser.advance()
+  case command.text
+  of "key": items.add parser.parseKey()
+  of "time": items.add parser.parseTime()
+  of "clef": items.add parser.parseClef()
+  of "relative": items.add parser.parseRelative()
+  of "language", "include": parser.parseLanguage()
+  of "version": parser.advance()
+  else: failAt(command.line, command.col, "unknown command \\" & command.text)
+
 proc parseItem(parser: var Parser, items: var seq[Music]) =
   ## Reads the next piece of music and adds it to `items`. Not everything in a source is music, so
   ## this may add nothing.
   case parser.token.kind
   of tkWord:
     items.add(if parser.token.text in ["r", "R", "s"]: parser.parseRest() else: parser.parseNote())
+  of tkCommand:
+    parser.parseCommand(items)
   of tkOpenBrace:
     items.add parser.parseSequence()
   of tkTilde:

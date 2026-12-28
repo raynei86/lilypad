@@ -3,7 +3,7 @@
 ## Everything stays as written. Octaves in particular are not worked out: inside `\relative` they
 ## depend on the notes before, and for a variable also on where it is used.
 
-import std/[rationals, strutils]
+import std/[options, rationals, strutils]
 
 type
   Step* = enum
@@ -39,8 +39,15 @@ type
     kind*: RestKind
     duration*: Duration
 
+  Key* = object
+    tonic*: Pitch
+    mode*: string ## `major`, `minor` or a church mode.
+
+  TimeSignature* = object
+    beats*, unit*: int ## 3 and 4 for `\time 3/4`.
+
   MusicKind* = enum
-    mkNote, mkRest, mkSequence
+    mkNote, mkRest, mkKey, mkTime, mkClef, mkSequence, mkRelative
 
   Music* = object
     case kind*: MusicKind
@@ -48,8 +55,17 @@ type
       note*: Note
     of mkRest:
       rest*: Rest
+    of mkKey:
+      key*: Key
+    of mkTime:
+      time*: TimeSignature
+    of mkClef:
+      clef*: string
     of mkSequence:
       items*: seq[Music]
+    of mkRelative:
+      reference*: Option[Pitch] ## The `c''` in `\relative c'' { }`.
+      body*: seq[Music]
 
 func `$`*(pitch: Pitch): string =
   ## The pitch in LilyPond's default note names.
@@ -64,6 +80,14 @@ func `$`*(duration: Duration): string =
     if duration.factor.den != 1:
       result.add "/" & $duration.factor.den
 
+func `$`*(music: Music): string
+
+func bracedList(items: seq[Music]): string =
+  result = "{ "
+  for item in items:
+    result.add $item & " "
+  result.add "}"
+
 func `$`*(music: Music): string =
   ## The music in LilyPond syntax, with every duration written out.
   case music.kind
@@ -71,8 +95,16 @@ func `$`*(music: Music): string =
     result = $music.note.pitch & $music.note.duration & (if music.note.tied: " ~" else: "")
   of mkRest:
     result = $music.rest.kind & $music.rest.duration
+  of mkKey:
+    result = "\\key " & $music.key.tonic & " \\" & music.key.mode
+  of mkTime:
+    result = "\\time " & $music.time.beats & "/" & $music.time.unit
+  of mkClef:
+    result = "\\clef \"" & music.clef & "\""
   of mkSequence:
-    result = "{ "
-    for item in music.items:
-      result.add $item & " "
-    result.add "}"
+    result = bracedList(music.items)
+  of mkRelative:
+    result = "\\relative "
+    if music.reference.isSome:
+      result.add $music.reference.get & " "
+    result.add bracedList(music.body)

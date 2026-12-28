@@ -82,3 +82,61 @@ suite "structure":
   test "a stray token is an error":
     checkFails("{ c4 = }", 1, 6, "unexpected =")
     checkFails("{ c4 } }", 1, 8, "unexpected }")
+
+suite "key, time and clef":
+  test "a key has a tonic and a mode":
+    check parsed("{ \\key d \\minor c4 \\key bes \\major }") ==
+      "{ \\key d \\minor c4 \\key bes \\major }"
+
+  test "a key needs a known mode":
+    checkFails("{ \\key d c4 }", 1, 10, "mode")
+    checkFails("{ \\key d \\foo }", 1, 10, "mode")
+
+  test "a time signature keeps its numbers":
+    check parsed("{ \\time 4/4 c1 \\time 6/8 }") == "{ \\time 4/4 c1 \\time 6/8 }"
+
+  test "an incomplete time signature is an error":
+    checkFails("{ \\time 4 c1 }", 1, 11, "unexpected word")
+    checkFails("{ \\time 4/0 c1 }", 1, 11, "zero")
+
+  test "a clef's name may be quoted":
+    check parsed("{ \\clef treble \\clef \"bass_8\" }") == "{ \\clef \"treble\" \\clef \"bass_8\" }"
+
+suite "relative":
+  test "octaves stay as written":
+    check parsed("\\relative c'' { c4 g' }") == "\\relative c'' { c4 g'4 }"
+
+  test "the reference pitch may be missing":
+    check parsed("\\relative { c''4 }") == "\\relative { c''4 }"
+
+  test "relative blocks can be nested":
+    check parsed("\\relative c' { c4 \\relative { d } }") == "\\relative c' { c4 \\relative { d4 } }"
+
+  test "relative needs music":
+    checkFails("{ \\relative c' }", 1, 16, "expected music after \\relative")
+
+suite "languages":
+  test "English note names":
+    check parsed("\\language \"english\" { cs4 bf c-sharp fss bff dx e-flat ef es a-natural }") ==
+      "{ cis4 bes4 cis4 fisis4 beses4 disis4 ees4 ees4 eis4 a4 }"
+
+  test "in German, b is flat and h is not":
+    check parsed("\\language \"deutsch\" { b4 h heses his es as asas }") ==
+      "{ bes4 b4 beses4 bis4 ees4 aes4 aeses4 }"
+
+  test "a name from another language is an error":
+    checkFails("{ cs4 }", 1, 3, "unknown note name \"cs\"")
+    checkFails("\\language \"english\" { cis4 }", 1, 23, "unknown note name \"cis\"")
+
+  test "the older way of including a language file works too":
+    check parsed("\\include \"english.ly\" { bf4 }") == "{ bes4 }"
+
+  test "the language can change on the way":
+    check parsed("\\language \"deutsch\" { h4 } \\language \"nederlands\" { b }") == "{ b4 } { b4 }"
+
+  test "a language that is not supported is an error":
+    checkFails("\\language \"italiano\" { do4 }", 1, 11, "italiano")
+    checkFails("\\include \"italiano.ly\" { do4 }", 1, 10, "italiano")
+
+  test "the version is accepted":
+    check parsed("\\version \"2.24.0\" { c4 }") == "{ c4 }"
