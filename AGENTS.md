@@ -37,4 +37,4 @@ Code has to work with Nim 2.2.10. Nimble may use a newer version than the `nim` 
   job.
 - The parser should call `next()` for one token at a time. Lyrics and markup need their own lexer
   modes, and only the parser knows when to switch. Those modes don't exist yet, so characters such
-  as `;` in lyrics raise a `LexError`.
+  as `;` in lyrics raise a `SourceError`.

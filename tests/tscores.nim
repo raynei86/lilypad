@@ -24,5 +24,5 @@ suite "real scores":
     try:
       discard tokenize(readFile(Scores / "FairestIsle.ly"))
       fail()
-    except LexError as e:
+    except SourceError as e:
       check (e.line, e.col) == (68, 24)

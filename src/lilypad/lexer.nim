@@ -55,8 +55,8 @@ type
     pos: int
     line, col: int
 
-  LexError* = object of ValueError
-    ## Source text that cannot be split into tokens. The message starts with the position.
+  SourceError* = object of ValueError
+    ## Source text that cannot be read. The message starts with the position.
     line*, col*: int
 
 const
@@ -67,8 +67,9 @@ const
   SchemePrefixes = {'#', '\'', '`', ',', '@'} # as in `##t`, `#'color` and `#@notes`
   SchemeDelimiters = Whitespace + {'(', ')', '"', ';'}
 
-proc fail(line, col: int, message: string) {.noinline, noreturn.} =
-  let error = newException(LexError, $line & ":" & $col & ": " & message)
+proc failAt*(line, col: int, message: string) {.noinline, noreturn.} =
+  ## Raises a `SourceError` for the given position.
+  let error = newException(SourceError, $line & ":" & $col & ": " & message)
   error.line = line
   error.col = col
   raise error
@@ -106,7 +107,7 @@ proc skipBlockComment(lexer: var Lexer) =
   let (line, col) = (lexer.line, lexer.col)
   while not lexer.lookingAt("%}"):
     if lexer.atEnd:
-      fail(line, col, "unclosed block comment")
+      failAt(line, col, "unclosed block comment")
     lexer.advance()
   lexer.advance(2)
 
@@ -145,7 +146,7 @@ proc readString(lexer: var Lexer): string =
   lexer.advance()
   while lexer.peek != '"':
     if lexer.atEnd:
-      fail(line, col, "unclosed string")
+      failAt(line, col, "unclosed string")
     var c = lexer.peek
     if c == '\\' and lexer.peek(1) in {'n', 't', '"', '\'', '\\'}:
       lexer.advance()
@@ -160,7 +161,7 @@ proc readString(lexer: var Lexer): string =
 proc readCommand(lexer: var Lexer): string =
   let first = lexer.peek(1)
   if first notin WordLetters + Digits + CommandSymbols:
-    fail(lexer.line, lexer.col, "expected a command after the backslash")
+    failAt(lexer.line, lexer.col, "expected a command after the backslash")
   lexer.advance()
   if first in WordLetters:
     result = lexer.readWord()
@@ -177,7 +178,7 @@ proc skipSchemeList(lexer: var Lexer) =
   var depth = 0
   while true:
     if lexer.atEnd:
-      fail(line, col, "unclosed Scheme expression")
+      failAt(line, col, "unclosed Scheme expression")
     elif lexer.lookingAt("#\\"): # a character such as `#\(`
       lexer.advance(2)
       if not lexer.atEnd:
@@ -211,7 +212,7 @@ proc readScheme(lexer: var Lexer): string =
     while not lexer.atEnd and lexer.peek notin SchemeDelimiters:
       lexer.advance()
     if lexer.pos == atom:
-      fail(line, col, "expected a Scheme expression after " & lexer.source[start..<atom])
+      failAt(line, col, "expected a Scheme expression after " & lexer.source[start..<atom])
   result = lexer.source[start..<lexer.pos]
 
 proc readSymbol(lexer: var Lexer): (TokenKind, string) =
@@ -219,11 +220,11 @@ proc readSymbol(lexer: var Lexer): (TokenKind, string) =
     if lexer.lookingAt($kind):
       lexer.advance(len($kind))
       return (kind, $kind)
-  fail(lexer.line, lexer.col, "unexpected character " & escape($lexer.peek))
+  failAt(lexer.line, lexer.col, "unexpected character " & escape($lexer.peek))
 
 proc next*(lexer: var Lexer): Token =
   ## Returns the next token. At the end of the source that is `tkEof`, however often it is called.
-  ## Raises `LexError` if the source cannot be read any further.
+  ## Raises `SourceError` if the source cannot be read any further.
   lexer.skipBlanks()
   result = Token(kind: tkEof, line: lexer.line, col: lexer.col)
   if not lexer.atEnd:

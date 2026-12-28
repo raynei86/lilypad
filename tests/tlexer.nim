@@ -16,9 +16,9 @@ proc positions(source: string): seq[(int, int)] =
 template checkFails(source: string, atLine, atCol: int) =
   try:
     discard tokenize(source)
-    checkpoint "no LexError for: " & source
+    checkpoint "no SourceError for: " & source
     fail()
-  except LexError as e:
+  except SourceError as e:
     check (e.line, e.col) == (atLine, atCol)
 
 suite "symbols":

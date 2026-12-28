@@ -44,7 +44,7 @@ proc main() =
 
   try:
     printTokens(path)
-  except LexError as e:
+  except SourceError as e:
     quit(path & ":" & e.msg)
   except IOError as e:
     quit("lilypad: " & e.msg)
