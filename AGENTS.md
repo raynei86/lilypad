@@ -20,6 +20,7 @@ Code has to work with Nim 2.2.10. Nimble may use a newer version than the `nim` 
 - `src/lilypad.nim`: command-line arguments and error messages
 - `src/lilypad/lexer.nim`: source text to tokens
 - `src/lilypad/parser.nim`: tokens to music, with warnings for what it skipped
+- `src/lilypad/commands.nim`: the arguments of the commands that the parser skips
 - `src/lilypad/music.nim`: the types for that music, which the export will use too
 - `src/lilypad/notenames.nim`: note names in Dutch, English and German
 - `tests/tlexer.nim`, `tests/tparser.nim`, `tests/tcli.nim`: tests for each part
@@ -43,6 +44,8 @@ Code has to work with Nim 2.2.10. Nimble may use a newer version than the `nim` 
   and only the parser knows when to switch. Those modes don't exist yet, so characters such as `;`
   in lyrics raise a `SourceError`.
 - The parser keeps octaves as written. Inside `\relative` they depend on where a variable is used,
-  so they have to be worked out in a separate pass.
-- The parser guesses where the arguments of an unknown command end. When it can't tell, it should
-  stop with an error rather than drop a note.
+  so they have to be worked out in a separate pass. The same goes for the pitch of a bare duration,
+  such as the second note in `c4 8`.
+- To skip a command, the parser has to know its arguments. If a command takes numbers, words or
+  pitches, or needs music after it, add it to `commands.nim`. All others take strings and Scheme at
+  most, so anything else after them is read as music or is an error, and no note gets lost.
