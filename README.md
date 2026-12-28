@@ -2,7 +2,7 @@
 
 A command-line tool to turn LilyPond files into MusicXML.
 
-It can't convert anything yet. So far it can read files with a single voice, without chords.
+It can't convert anything yet. So far it can read files with a single voice, including chords.
 
 ## Installation
 
