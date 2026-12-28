@@ -1,6 +1,7 @@
 ## Reads one voice of music from LilyPond source text.
 
-import std/[bitops, math, options, rationals, strutils, tables]
+import std/[bitops, math, options, rationals, sets, strutils, tables]
+from std/unicode import runeLen
 import ./[commands, lexer, music, notenames]
 
 type
@@ -19,8 +20,10 @@ type
     token: Token ## The next token to read.
     last: Token ## The token before it.
     duration: Duration ## The last duration, for notes that leave theirs out.
+    durationLost: bool ## Whether the last duration was in a block we skipped.
     language: Language
     variables: Table[string, Music]
+    otherVariables: HashSet[string] ## Those that do not hold music.
     warnings: OrderedTable[string, Warning] ## By message.
     trillHasPitch: bool ## Whether the next `\startTrillSpan` comes with a second pitch.
 
@@ -105,10 +108,14 @@ proc readDuration(parser: var Parser): Duration =
       parser.fail("the duration is multiplied too often")
     result.factor = factor
 
-proc parseDuration(parser: var Parser): Duration =
-  ## Reads a duration, or repeats the last one if there is none.
+proc parseDuration(parser: var Parser, note: Token): Duration =
+  ## Reads the duration of `note`, or repeats the last one if it has none.
   if parser.atDuration:
     parser.duration = parser.readDuration()
+    parser.durationLost = false
+  elif parser.durationLost:
+    failAt(note.line, note.col,
+      "this note needs a duration, because the last duration is in a skipped block")
   result = parser.duration
 
 proc usedVariable(parser: Parser): string =
@@ -150,13 +157,15 @@ proc parsePitch(parser: var Parser): Pitch =
       parser.advance()
 
 proc parseNote(parser: var Parser): Music =
+  let start = parser.token
   let pitch = if parser.atDuration: none Pitch else: some parser.parsePitch()
-  result = Music(kind: mkNote, note: Note(pitch: pitch, duration: parser.parseDuration()))
+  result = Music(kind: mkNote, note: Note(pitch: pitch, duration: parser.parseDuration(start)))
 
 proc parseRest(parser: var Parser): Music =
-  let kind = parseEnum[RestKind](parser.token.text)
+  let start = parser.token
   parser.advance()
-  result = Music(kind: mkRest, rest: Rest(kind: kind, duration: parser.parseDuration()))
+  let kind = parseEnum[RestKind](start.text)
+  result = Music(kind: mkRest, rest: Rest(kind: kind, duration: parser.parseDuration(start)))
 
 proc parseKey(parser: var Parser): Music =
   let tonic = parser.parsePitch()
@@ -194,28 +203,59 @@ proc parseLanguage(parser: var Parser) =
     parser.fail("note names in " & escape(name) & " are not supported")
   parser.advance()
 
-proc skipBlock(parser: var Parser) =
-  ## Skips from an opening brace to the one that closes it.
+proc skipBlock(parser: var Parser): bool {.discardable.} =
+  ## Skips from an opening brace to the one that closes it. Returns whether there are any numbers
+  ## in between.
   let start = parser.token
   var depth = 0
   while true:
     case parser.token.kind
     of tkOpenBrace: inc depth
     of tkCloseBrace: dec depth
+    of tkInt: result = true
     of tkEof: failAt(start.line, start.col, "unclosed {")
     else: discard
     parser.advance()
     if depth == 0:
       break
 
+proc skipMarkupWord(parser: var Parser) =
+  ## Skips a word of a text. The lexer splits up words such as `rit.`, but not at spaces.
+  const Separate = {tkOpenBrace, tkCloseBrace, tkCommand, tkString, tkScheme, tkEof}
+  let start = parser.token
+  parser.advance()
+  if start.kind notin Separate:
+    while parser.token.kind notin Separate and parser.token.line == parser.last.line and
+        parser.token.col == parser.last.col + parser.last.text.runeLen:
+      parser.advance()
+
 proc skipMarkup(parser: var Parser) =
-  ## Skips a `{ }` block, or a single text such as `\bold "Fine"`.
-  while parser.token.kind in {tkCommand, tkScheme, tkInt, tkReal}:
-    parser.advance()
-  if parser.token.kind == tkOpenBrace:
+  ## Skips a word, string or `{ }` block, or a command with its arguments.
+  case parser.token.kind
+  of tkOpenBrace:
     parser.skipBlock()
-  elif parser.token.kind == tkString or (parser.token.kind == tkWord and not parser.atNote):
+  of tkCloseBrace, tkEof:
+    discard
+  of tkCommand:
+    let command = parser.token.text
     parser.advance()
+    if command.isMarkupCommand:
+      let (values, texts) = command.markupArguments
+      for _ in 1..values:
+        if parser.token.kind == tkOpenBrace:
+          parser.skipBlock()
+        elif parser.token.kind notin {tkCloseBrace, tkCommand, tkEof}:
+          parser.skipMarkupWord()
+      for _ in 1..texts:
+        parser.skipMarkup()
+    elif command notin parser.otherVariables:
+      # Defined somewhere else. Only take what cannot be music.
+      while parser.token.kind in {tkString, tkScheme}:
+        parser.advance()
+      if parser.token.kind == tkOpenBrace and parser.token.line == parser.last.line:
+        parser.skipBlock()
+  else:
+    parser.skipMarkupWord()
 
 proc skipMark(parser: var Parser, mark: Token) =
   ## Skips a mark on a note, such as `(`, `-.` or `^"text"`, of which `mark` is the first token and
@@ -345,14 +385,16 @@ proc skipArguments(parser: var Parser, command: Token) =
 
 proc parseItem(parser: var Parser, items: var seq[Music])
 
-proc parseMusic(parser: var Parser, after: string): Music =
-  ## Reads the music that has to follow `after`.
-  var items: seq[Music]
-  while items.len == 0:
+proc parseMusic(parser: var Parser, after: string): seq[Music] =
+  ## Reads the music that has to follow `after`. Adds nothing if that is a block of lyrics or
+  ## something else that is not written as notes.
+  var goesOn = true
+  while goesOn:
     if parser.token.kind in {tkCloseBrace, tkEof}:
       parser.fail("expected music after " & after)
-    parser.parseItem(items)
-  result = items[0]
+    let start = parser.token
+    parser.parseItem(result)
+    goesOn = result.len == 0 and not (start.kind == tkCommand and start.text in OtherModes)
 
 proc parseSequence(parser: var Parser): Music =
   let start = parser.token
@@ -370,14 +412,14 @@ proc parseBlock(parser: var Parser, kind: MusicKind, command: string): Music =
   if command == "fixed" or (command == "relative" and parser.atPitch):
     result.reference = some parser.parsePitch()
   let music = parser.parseMusic("\\" & command)
-  result.items = if music.kind == mkSequence: music.items else: @[music]
+  result.items = if music.len == 1 and music[0].kind == mkSequence: music[0].items else: music
 
 proc parseSkip(parser: var Parser): Music =
   if not parser.atDuration:
     parser.failUnexpected()
   result = Music(kind: mkRest, rest: Rest(kind: rkSkip, duration: parser.readDuration()))
 
-proc parseContext(parser: var Parser, command: string): Music =
+proc parseContext(parser: var Parser, command: string): seq[Music] =
   ## Reads what follows `\new` or `\context`, as in `\new Staff = "up" { }`.
   if parser.token.kind != tkWord:
     parser.failUnexpected()
@@ -389,11 +431,11 @@ proc parseContext(parser: var Parser, command: string): Music =
     parser.advance()
   result = parser.parseMusic("\\" & command)
 
-proc parseRepeat(parser: var Parser): Music =
+proc parseRepeat(parser: var Parser): seq[Music] =
   ## Reads the music of a `\repeat` together with its `\alternative`, which stands outside of it.
   result = parser.parseMusic("\\repeat")
   if parser.token.kind == tkCommand and parser.token.text == "alternative":
-    result = Music(kind: mkSequence, items: @[result, parser.parseMusic("\\repeat")])
+    result = @[Music(kind: mkSequence, items: result & parser.parseMusic("\\repeat"))]
 
 proc parseCommand(parser: var Parser, items: var seq[Music]) =
   let command = parser.token
@@ -412,7 +454,7 @@ proc parseCommand(parser: var Parser, items: var seq[Music]) =
     items[^1] = Music(kind: mkRest, rest: Rest(kind: rkRest, duration: duration))
   of "new", "context": items.add parser.parseContext(command.text)
   of "language": parser.parseLanguage()
-  of "markup": parser.skipMarkup()
+  of "markup", "markuplist": parser.skipMarkup()
   of "version": parser.skipArguments(command)
   of "score": discard # the braces after it hold the music
   elif command.text in Settings:
@@ -431,7 +473,8 @@ proc parseCommand(parser: var Parser, items: var seq[Music]) =
     elif command.text == "repeat":
       items.add parser.parseRepeat()
     elif command.text in OtherModes and parser.token.kind == tkOpenBrace:
-      parser.skipBlock()
+      if parser.skipBlock():
+        parser.durationLost = true
 
 proc parseItem(parser: var Parser, items: var seq[Music]) =
   ## Reads the next piece of music and adds it to `items`. Not everything in a source is music, so
@@ -474,8 +517,8 @@ proc parseItem(parser: var Parser, items: var seq[Music]) =
 
 proc valueGoesOn(parser: Parser, skipped: Token): bool =
   ## Whether a value that begins with something we skipped is not complete yet.
-  if skipped.kind != tkCommand or skipped.text in Settings or skipped.text in OtherModes or
-      skipped.text == "markup" or parser.token.kind == tkEof:
+  if skipped.kind != tkCommand or skipped.text in ["markup", "markuplist"] or
+      parser.last.kind == tkCloseBrace or parser.token.kind == tkEof:
     result = false
   else:
     result = skipped.text.needsMusic or parser.token.line == parser.last.line
@@ -499,8 +542,10 @@ proc parseAssignment(parser: var Parser) =
       goesOn = items.len == 0 and parser.valueGoesOn(start)
   if items.len > 0:
     parser.variables[name] = items[0]
+    parser.otherVariables.excl name
   else:
     parser.variables.del name
+    parser.otherVariables.incl name
 
 proc parse*(source: string): ParsedSource =
   ## Reads all music in `source`. Raises `SourceError` where it cannot make sense of it.

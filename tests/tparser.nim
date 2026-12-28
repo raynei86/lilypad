@@ -350,6 +350,26 @@ suite "parts without music":
       check parsed(part & " { c4 }") == "{ c4 }"
       check warnings(part & " { c4 }").len == 0
 
+  test "markup ends after its text":
+    for markup in ["\\markup \\dynamic f", "\\markup \\bold a", "\\markup \\italic rit.",
+        "\\markup (rit.)", "\\markup \\fontsize #2 \\bold { a b }", "\\markup a",
+        "\\markup \\with-url #\"x\" \"y\"", "\\markup \\fraction 1 2",
+        "\\markup \\combine \"x\" { y }",
+        "\\markuplist { a b }", "\\markup \\column { a \\bold b }"]:
+      check parsed("{ c4^" & markup & " d }") == "{ c4 d4 }"
+
+  test "markup without a text ends after its arguments":
+    for markup in ["\\markup \\null", "\\markup \\vspace #1", "\\markup \\vspace 1",
+        "\\markup \\musicglyph #\"scripts.segno\"", "\\markup \\musicglyph \"scripts.segno\"",
+        "\\markup \\italic \\sharp", "\\markup \\note {8.} #1", "\\markup \\score { { a } }"]:
+      check parsed("{ c4^" & markup & " d }") == "{ c4 d4 }"
+      check parsed(markup & "\n\\score { { c4 } }") == "{ { c4 } }"
+      check parsed("{ c4^" & markup & " \\key d \\major d }") == "{ c4 \\key d \\major d4 }"
+
+  test "a markup variable does not take the next note as its text":
+    check parsed("dolce = \\markup { x }\n{ c4^\\markup \\dolce d }") == "{ c4 d4 }"
+    check parsed("{ c4^\\markup \\definedElsewhere d }") == "{ c4 d4 }"
+
   test "markup can be attached to a note or a property":
     check parsed("{ c4^\\markup { a b } d }") == "{ c4 d4 }"
     check parsed("{ \\set Staff.instrumentName = \\markup { a b } d4 }") == "{ d4 }"
@@ -363,6 +383,15 @@ suite "parts without music":
     check parsed("names = \\chordmode { c1:m7 }\n{ c4 }") == "{ c4 }"
     check warnings("{ c4 } \\addlyrics { a b }") == @[
       "1:8: warning: skipped unknown command \\addlyrics"]
+
+  test "a context without notes is skipped":
+    check parsed("harm = \\new ChordNames \\chordmode { c1 }\nmel = { c'4 }\n\\mel") == "{ c'4 }"
+    check parsed("{ c4 } \\new Lyrics \\lyricmode { a b }") == "{ c4 }"
+
+  test "a duration that carries over from a skipped block is an error":
+    checkFails("harm = \\chordmode { c1 } { c' }", 1, 28, "last duration is in a skipped block")
+    check parsed("harm = \\chordmode { c1 } { c'4 d }") == "{ c'4 d4 }"
+    check parsed("words = \\lyricmode { a b } { c' }") == "{ c'4 }"
 
   test "Scheme outside a command is skipped with a warning":
     check parsed("#(set-global-staff-size 20) { c4 }") == "{ c4 }"
