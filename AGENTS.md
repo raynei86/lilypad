@@ -31,8 +31,8 @@ Code has to work with Nim 2.2.10. Nimble may use a newer version than the `nim` 
 - Keep it simple. Don't add options, abstractions or dependencies before something needs them.
 - Write the test first and watch it fail.
 - When unsure how LilyPond reads something, try it with `lilypond` instead of guessing.
-- Make small commits that each do one thing. Use prefixes like `feat:` and `test:`, and explain in
-  the message why the change is needed.
+- Make small commits that each do one thing. Give them a type and a scope, like `feat(parser):` or
+  `docs(readme):`, and explain in the message why the change is needed.
 - Don't edit the files in `tests/scores`. Only add scores marked `license = "CC0-1.0"`, and list
   them in the README there.
 
