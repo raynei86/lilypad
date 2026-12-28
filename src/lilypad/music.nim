@@ -28,7 +28,7 @@ type
     factor*: Rational[int] ## What the length is multiplied by, as in `R1*4`. Usually 1.
 
   Note* = object
-    pitch*: Option[Pitch] ## None for a bare duration, which repeats the note before it.
+    pitches*: seq[Pitch] ## Empty for a bare duration, which repeats the note before it.
     duration*: Duration
     tied*: bool ## Tied to the next note.
 
@@ -99,9 +99,7 @@ func `$`*(music: Music): string =
   ## The music in LilyPond syntax, with every duration written out.
   case music.kind
   of mkNote:
-    if music.note.pitch.isSome:
-      result = $music.note.pitch.get
-    result.add $music.note.duration
+    result = music.note.pitches.join(" ") & $music.note.duration
     if music.note.tied:
       result.add " ~"
   of mkRest:

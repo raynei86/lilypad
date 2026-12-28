@@ -161,8 +161,8 @@ proc parsePitch(parser: var Parser): Pitch =
 
 proc parseNote(parser: var Parser): Music =
   let start = parser.token
-  let pitch = if parser.atDuration: none Pitch else: some parser.parsePitch()
-  result = Music(kind: mkNote, note: Note(pitch: pitch, duration: parser.parseDuration(start)))
+  let pitches = if parser.atDuration: @[] else: @[parser.parsePitch()]
+  result = Music(kind: mkNote, note: Note(pitches: pitches, duration: parser.parseDuration(start)))
 
 proc parseRest(parser: var Parser): Music =
   let start = parser.token
