@@ -140,3 +140,55 @@ suite "languages":
 
   test "the version is accepted":
     check parsed("\\version \"2.24.0\" { c4 }") == "{ c4 }"
+
+suite "variables":
+  test "a variable stands for its music":
+    check parsed("mel = { c4 } { \\mel d }") == "{ { c4 } d4 }"
+
+  test "defining a variable is not a piece of its own":
+    check parsed("mel = { c4 }") == ""
+
+  test "a variable can use another one":
+    check parsed("a-one = { c4 } two = { \\a-one d } \\two") == "{ { c4 } d4 }"
+
+  test "the last definition counts":
+    check parsed("mel = { c4 } mel = { d } \\mel") == "{ d4 }"
+    check parsed("mel = { c4 } \\mel mel = { d }") == "{ c4 }"
+
+  test "a variable may hold a relative block or be put into one":
+    check parsed("mel = \\relative c' { c4 } \\mel") == "\\relative c' { c4 }"
+    check parsed("mel = { c4 } \\relative c' \\mel") == "\\relative c' { c4 }"
+
+  test "durations carry over in the order of the text":
+    check parsed("mel = { c8 d } { e \\mel f }") == "{ e8 { c8 d8 } f8 }"
+    check parsed("mel = { c8 d } { e4 \\mel f }") == "{ e4 { c8 d8 } f4 }"
+
+  test "a quoted name works like a plain one":
+    check parsed("\"mel\" = { c4 } \\mel") == "{ c4 }"
+
+  test "values that are not music are passed over":
+    check parsed("name = \"x\" { c4 }") == "{ c4 }"
+    check parsed("size = 3 { c4 }") == "{ c4 }"
+    check parsed("width = -1.5\\cm { c4 }") == "{ c4 }"
+    check parsed("meter = 3/4 { c4 }") == "{ c4 }"
+    check parsed("big = ##t { c4 }") == "{ c4 }"
+
+  test "a name without a value is an error":
+    checkFails("mel { c4 }", 1, 5, "expected = after mel")
+    checkFails("mel = ", 1, 7, "expected music")
+
+suite "score and contexts":
+  test "a score block is looked through":
+    check parsed("\\score { { c4 } }") == "{ { c4 } }"
+
+  test "a context is looked through":
+    check parsed("\\new Staff { c4 }") == "{ c4 }"
+    check parsed("\\new Voice = \"solo\" \\relative c' { c4 }") == "\\relative c' { c4 }"
+    check parsed("\\context Staff = up { c4 }") == "{ c4 }"
+
+  test "contexts can be nested":
+    check parsed("\\new Staff \\new Voice { c4 }") == "{ c4 }"
+
+  test "a context needs a type and music":
+    checkFails("\\new { c4 }", 1, 6, "unexpected {")
+    checkFails("{ \\new Staff }", 1, 14, "expected music after \\new")
