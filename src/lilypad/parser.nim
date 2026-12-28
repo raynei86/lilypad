@@ -466,6 +466,8 @@ proc parseCommand(parser: var Parser, items: var seq[Music]) =
   of "markup", "markuplist": parser.skipMarkup()
   of "version": parser.skipArguments(command)
   of "score": discard # the braces after it hold the music
+  of Simultaneous:
+    failAt(command.line, command.col, "simultaneous music is not supported yet")
   elif command.text in Settings:
     if parser.token.kind == tkOpenBrace:
       parser.skipBlock()

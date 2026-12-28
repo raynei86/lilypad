@@ -48,8 +48,7 @@ const
     "quoteDuring": @[argText, argMusic],
     "transposedCueDuring": @[argText, argValue, argPitch, argMusic],
     "acciaccatura alternative appoggiatura articulate compressMMRests crossStaff grace once " &
-      "partCombine partcombine retrograde single slashedGrace temporary undo unfolded " &
-      "unfoldRepeats": @[argMusic]}
+      "retrograde single slashedGrace temporary undo unfolded unfoldRepeats": @[argMusic]}
 
   # How many values, such as numbers, and how many texts the markup commands take.
   MarkupTable = {
@@ -100,6 +99,9 @@ const
 
   # Commands whose block says nothing about the notes.
   Settings* = ["header", "layout", "midi", "paper", "with"]
+  # Commands that do the same as `<< >>`.
+  Simultaneous* = ["partCombine", "partCombineDown", "partCombineUp", "partcombine",
+    "simultaneous"]
   # Commands whose block is not written as notes.
   OtherModes* = ["addlyrics", "chordmode", "chords", "drummode", "drums", "figuremode", "figures",
     "lyricmode", "lyrics", "lyricsto"]

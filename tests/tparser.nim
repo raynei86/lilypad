@@ -412,3 +412,7 @@ suite "more than one voice":
 
   test "simultaneous music stops the parser":
     checkFails("\\new Staff << { c4 } >>", 1, 12, "simultaneous music is not supported yet")
+
+  test "so do the commands that mean the same":
+    checkFails("{ \\simultaneous { c4 e } }", 1, 3, "simultaneous music is not supported yet")
+    checkFails("\\partCombine { c4 } { e4 }", 1, 1, "simultaneous music is not supported yet")
