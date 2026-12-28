@@ -91,15 +91,21 @@ suite "chords":
     check parsed("{ \\repeat unfold 4 <c e>8 }") == "{ <c e>8 }"
     check parsed("\\relative <c' e>4") == "\\relative { <c' e>4 }"
 
-  test "a chord without pitches is left out, but its duration carries over":
-    check parsed("{ <>\\p c8 <> d }") == "{ c8 d8 }"
-    check parsed("{ <>2 c }") == "{ c2 }"
+  test "a chord without pitches takes no time, but its duration carries over":
+    check parsed("{ <>\\p c8 <> d }") == "{ <> c8 <> d8 }"
+    check parsed("{ <>2 c }") == "{ <> c2 }"
 
   test "a chord without pitches needs no duration after a skipped block":
-    check parsed("harm = \\chordmode { c1 } { <>\\p c'4 }") == "{ c'4 }"
+    check parsed("harm = \\chordmode { c1 } { <>\\p c'4 }") == "{ <> c'4 }"
 
-  test "a chord without pitches cannot be tied":
-    checkFails("{ c4 <>~ c }", 1, 8, "a tie has to follow a note")
+  test "what follows a chord without pitches does not go to the note before it":
+    checkFails("{ c4 <>~ d }", 1, 8, "a tie has to follow a note")
+    checkFails("{ c4 <>\\p ~ d }", 1, 11, "a tie has to follow a note")
+    checkFails("{ c4 <>\\rest d }", 1, 8, "\\rest has to follow a note")
+
+  test "a chord without pitches can be the music of a command":
+    check parsed("{ \\fixed c'' <> d4 }") == "{ \\fixed c'' { <> } d4 }"
+    check parsed("{ \\repeat unfold 2 <>4 }") == "{ <> }"
 
   test "marks on a chord are skipped with a warning":
     check parsed("{ <c e>4-.( <d f>)^\"hi\" }") == "{ <c e>4 <d f>4 }"

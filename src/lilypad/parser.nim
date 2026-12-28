@@ -402,17 +402,16 @@ proc parseMusic(parser: var Parser, after: string): seq[Music] =
     parser.parseItem(result)
     goesOn = result.len == 0 and not (start.kind == tkCommand and start.text in OtherModes)
 
-proc parseChord(parser: var Parser, items: var seq[Music]) =
-  ## Reads a chord such as `<c e g>4`. Adds nothing for one without pitches, which takes no time and
-  ## is only there to carry marks.
+proc parseChord(parser: var Parser): Music =
+  ## Reads a chord such as `<c e g>4`.
   let start = parser.token
   parser.advance()
-  var note: Note
+  var pitches: seq[Pitch]
   while parser.token.kind != tkCloseAngle:
     let part = parser.token
     case part.kind
     of tkWord:
-      note.pitches.add parser.parsePitch()
+      pitches.add parser.parsePitch()
     of tkTilde:
       parser.fail("ties inside a chord are not supported yet")
     of tkEof:
@@ -423,12 +422,13 @@ proc parseChord(parser: var Parser, items: var seq[Music]) =
       if others.len > 0:
         failAt(part.line, part.col, "a chord can only hold pitches")
   parser.advance()
-  if note.pitches.len > 0 or parser.atDuration:
-    note.duration = parser.parseDuration(start)
-  if note.pitches.len > 0:
-    items.add Music(kind: mkNote, note: note)
-  elif parser.token.kind == tkTilde: # would tie the note before the chord
-    parser.fail("a tie has to follow a note")
+  if pitches.len > 0:
+    let duration = parser.parseDuration(start)
+    result = Music(kind: mkNote, note: Note(pitches: pitches, duration: duration))
+  else:
+    result = Music(kind: mkEmptyChord)
+    if parser.atDuration: # only matters to the notes after it
+      discard parser.parseDuration(start)
 
 proc parseSequence(parser: var Parser): Music =
   let start = parser.token
@@ -554,7 +554,7 @@ proc parseItem(parser: var Parser, items: var seq[Music]) =
       parser.warnSkipped(parser.token, "Scheme expression")
       parser.advance()
     of tkOpenAngle:
-      parser.parseChord(items)
+      items.add parser.parseChord()
     of tkOpenDoubleAngle:
       parser.fail("simultaneous music is not supported yet")
     else:

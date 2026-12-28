@@ -51,12 +51,14 @@ type
     beats*, unit*: int ## 3 and 4 for `\time 3/4`.
 
   MusicKind* = enum
-    mkNote, mkRest, mkKey, mkTime, mkClef, mkSequence, mkRelative, mkFixed
+    mkNote, mkEmptyChord, mkRest, mkKey, mkTime, mkClef, mkSequence, mkRelative, mkFixed
 
   Music* = object
     case kind*: MusicKind
     of mkNote:
       note*: Note
+    of mkEmptyChord: ## `<>`, which takes no time and is only there to carry marks.
+      discard
     of mkRest:
       rest*: Rest
     of mkKey:
@@ -106,6 +108,8 @@ func `$`*(music: Music): string =
     result.add $music.note.duration
     if music.note.tied:
       result.add " ~"
+  of mkEmptyChord:
+    result = "<>"
   of mkRest:
     result = $music.rest.kind & $music.rest.duration
   of mkKey:

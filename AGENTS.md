@@ -46,8 +46,9 @@ Code has to work with Nim 2.2.10. Nimble may use a newer version than the `nim` 
 - The parser keeps octaves as written. Inside `\relative` they depend on where a variable is used,
   so they have to be worked out in a separate pass. The same goes for the pitch of a bare duration,
   such as the second note in `c4 8`.
-- A chord is a note with several pitches. The parser stops at `q` and at ties inside a chord such as
-  `<c~ e>`, because skipping them would give wrong music.
+- A chord is a note with several pitches. An empty one, `<>`, is an item of its own, so that a tie
+  after it doesn't end up on the note before. The parser stops at `q` and at ties inside a chord
+  such as `<c~ e>`, because skipping them would give wrong music.
 - To skip a command, the parser has to know its arguments. If a command takes numbers, words or
   pitches, or needs music after it, add it to `commands.nim`. All others take strings and Scheme at
   most, so anything else after them is read as music or is an error, and no note gets lost.
