@@ -4,23 +4,52 @@ import std/[math, options, rationals, strutils, tables]
 import ./[lexer, music, notenames]
 
 type
+  Warning* = object
+    ## Something in the source that was skipped.
+    line*, col*: int ## Where it first appears.
+    message*: string
+    count*: int ## How often it appears.
+
   ParsedSource* = object
     music*: seq[Music] ## The pieces in the source, in order.
+    warnings*: seq[Warning]
 
   Parser = object
     lexer: Lexer
     token: Token ## The next token to read.
+    last: Token ## The token before it.
     duration: Duration ## The last duration, for notes that leave theirs out.
     language: Language
     variables: Table[string, Music]
+    warnings: OrderedTable[string, Warning] ## By message.
 
 const
   MaxNumber = 1_000_000 # far more than music needs, and small enough to multiply safely
   Modes = ["major", "minor", "ionian", "dorian", "phrygian", "lydian", "mixolydian", "aeolian",
     "locrian"]
   Rests = ["r", "R", "s"]
+  # `\include` with one of these does the same as `\language`.
+  LanguageFiles = ["catalan.ly", "deutsch.ly", "english.ly", "espanol.ly", "español.ly",
+    "français.ly", "italiano.ly", "nederlands.ly", "norsk.ly", "portugues.ly", "português.ly",
+    "suomi.ly", "svenska.ly", "vlaams.ly"]
+  # Commands whose block says nothing about the notes.
+  Settings = ["header", "layout", "midi", "paper", "with"]
+  # Commands whose block is not written as notes.
+  OtherModes = ["addlyrics", "chordmode", "chords", "drummode", "drums", "figuremode", "figures",
+    "lyricmode", "lyrics", "lyricsto"]
+  # Commands with words among their arguments. After any other command a word is a note, or a
+  # mistake that should not go unnoticed.
+  WordCommands = ["accidentalStyle", "change", "hide", "offset", "omit", "override", "repeat",
+    "revert", "set", "shape", "tweak", "unset"]
+  Shorthands = {tkDot, tkDash, tkCloseAngle, tkCaret, tkPlus, tkUnderscore, tkBang}
+
+func `$`*(warning: Warning): string =
+  result = $warning.line & ":" & $warning.col & ": warning: " & warning.message
+  if warning.count > 1:
+    result.add " (" & $warning.count & " times)"
 
 proc advance(parser: var Parser) =
+  parser.last = move parser.token
   parser.token = parser.lexer.next()
 
 proc fail(parser: Parser, message: string) {.noreturn.} =
@@ -32,6 +61,10 @@ proc failUnexpected(parser: Parser) {.noreturn.} =
     parser.fail("unexpected " & $token.kind & " " & escape(token.text))
   else:
     parser.fail("unexpected " & $token.kind)
+
+proc warnSkipped(parser: var Parser, token: Token, what: string) =
+  let warning = Warning(line: token.line, col: token.col, message: "skipped " & what)
+  inc parser.warnings.mgetOrPut(warning.message, warning).count
 
 proc parseNumber(parser: var Parser): int =
   if parser.token.kind != tkInt:
@@ -76,6 +109,9 @@ proc parseDuration(parser: var Parser): Duration =
 proc atPitch(parser: Parser): bool =
   parser.token.kind == tkWord and findPitch(parser.language, parser.token.text).isSome
 
+proc atNote(parser: Parser): bool =
+  parser.atPitch or (parser.token.kind == tkWord and parser.token.text in Rests)
+
 proc parsePitch(parser: var Parser): Pitch =
   if parser.token.kind != tkWord:
     parser.failUnexpected()
@@ -86,6 +122,9 @@ proc parsePitch(parser: var Parser): Pitch =
   parser.advance()
   while parser.token.kind in {tkQuote, tkComma}:
     result.octave += (if parser.token.kind == tkQuote: 1 else: -1)
+    parser.advance()
+  if parser.token.kind in {tkBang, tkQuestion}:
+    parser.warnSkipped(parser.token, "cautionary accidental")
     parser.advance()
 
 proc parseNote(parser: var Parser): Music =
@@ -109,9 +148,11 @@ proc parseTime(parser: var Parser): Music =
   if parser.token.kind != tkSlash:
     parser.failUnexpected()
   parser.advance()
-  if parser.token.text == "0":
-    parser.fail("a time signature cannot end in zero")
-  result = Music(kind: mkTime, time: TimeSignature(beats: beats, unit: parser.parseNumber()))
+  let start = parser.token
+  let unit = parser.parseNumber()
+  if unit == 0:
+    failAt(start.line, start.col, "a time signature cannot end in zero")
+  result = Music(kind: mkTime, time: TimeSignature(beats: beats, unit: unit))
 
 proc parseClef(parser: var Parser): Music =
   if parser.token.kind notin {tkWord, tkString}:
@@ -120,7 +161,7 @@ proc parseClef(parser: var Parser): Music =
   parser.advance()
 
 proc parseLanguage(parser: var Parser) =
-  ## Reads the name from `\language "english"` or `\include "english.ly"`.
+  ## Reads the name after `\language`, or the file name of an `\include` that does the same.
   if parser.token.kind != tkString:
     parser.failUnexpected()
   var name = parser.token.text
@@ -130,6 +171,87 @@ proc parseLanguage(parser: var Parser) =
   except ValueError:
     parser.fail("note names in " & escape(name) & " are not supported")
   parser.advance()
+
+proc skipBlock(parser: var Parser) =
+  ## Skips from an opening brace to the one that closes it.
+  let start = parser.token
+  var depth = 0
+  while true:
+    case parser.token.kind
+    of tkOpenBrace: inc depth
+    of tkCloseBrace: dec depth
+    of tkEof: failAt(start.line, start.col, "unclosed {")
+    else: discard
+    parser.advance()
+    if depth == 0:
+      break
+
+proc skipValue(parser: var Parser): bool =
+  ## Skips the value after an equals sign, unless it is a command or music.
+  if parser.token.kind == tkDash:
+    parser.advance()
+  case parser.token.kind
+  of tkString, tkScheme:
+    parser.advance()
+    result = true
+  of tkInt, tkReal: # may go on, as in `4.`, `3/4` or `1.5\cm`
+    while parser.token.kind in {tkInt, tkReal, tkDot, tkSlash}:
+      parser.advance()
+    if parser.token.kind == tkCommand and parser.token.text in ["cm", "mm", "in", "pt"]:
+      parser.advance()
+    result = true
+  else:
+    result = false
+
+proc skipArguments(parser: var Parser, command: Token) =
+  ## Skips what looks like arguments of a command we do not know. They have to be on its line.
+  let pitches = case command.text
+    of "transpose": 2
+    of "transposition", "octaveCheck": 1
+    else: 0
+  for _ in 1..pitches:
+    discard parser.parsePitch()
+
+  var kinds = {tkInt, tkReal, tkString, tkScheme, tkDot, tkSlash, tkStar}
+  if command.text in WordCommands:
+    kinds.incl tkWord
+  while parser.token.kind in kinds and parser.token.line == command.line and not parser.atNote:
+    if command.text in ["repeat", "tweak"] and parser.token.kind in {tkInt, tkScheme}:
+      kinds.excl tkWord # the last argument, so the next word is a note
+    parser.advance()
+  if parser.token.kind == tkEquals:
+    parser.advance()
+    discard parser.skipValue()
+
+proc skipMarkup(parser: var Parser) =
+  ## Skips a `{ }` block, or a single text such as `\bold "Fine"`.
+  while parser.token.kind in {tkCommand, tkScheme, tkInt, tkReal}:
+    parser.advance()
+  if parser.token.kind == tkOpenBrace:
+    parser.skipBlock()
+  elif parser.token.kind == tkString or (parser.token.kind == tkWord and not parser.atNote):
+    parser.advance()
+
+proc skipMark(parser: var Parser) =
+  ## Skips a mark on a note, such as `(`, `-.` or `^"text"`.
+  let mark = parser.token
+  parser.advance()
+  case mark.kind
+  of tkOpenParen:
+    parser.warnSkipped(mark, "slur")
+  of tkOpenBracket:
+    parser.warnSkipped(mark, "beam")
+  of tkColon:
+    parser.warnSkipped(mark, "tremolo")
+    if parser.token.kind == tkInt:
+      parser.advance()
+  of tkDash, tkCaret, tkUnderscore:
+    # Before anything else, such as `^\markup` or `_(`, these only choose above or below.
+    if parser.token.kind in Shorthands + {tkInt, tkString}:
+      parser.warnSkipped(mark, "articulation, fingering or text")
+      parser.advance()
+  else: # the end of a slur or beam
+    discard
 
 proc parseItem(parser: var Parser, items: var seq[Music])
 
@@ -174,19 +296,26 @@ proc parseContext(parser: var Parser, command: string): Music =
 proc parseCommand(parser: var Parser, items: var seq[Music]) =
   let command = parser.token
   parser.advance()
-  if command.text in parser.variables:
-    items.add parser.variables[command.text]
-    return
   case command.text
   of "key": items.add parser.parseKey()
   of "time": items.add parser.parseTime()
   of "clef": items.add parser.parseClef()
   of "relative": items.add parser.parseRelative()
   of "new", "context": items.add parser.parseContext(command.text)
+  of "language": parser.parseLanguage()
+  of "markup": parser.skipMarkup()
+  of "version": parser.skipArguments(command)
   of "score": discard # the braces after it hold the music
-  of "language", "include": parser.parseLanguage()
-  of "version": parser.advance()
-  else: failAt(command.line, command.col, "unknown command \\" & command.text)
+  elif command.text in Settings:
+    if parser.token.kind == tkOpenBrace:
+      parser.skipBlock()
+  elif command.text == "include" and parser.token.text in LanguageFiles:
+    parser.parseLanguage()
+  else:
+    parser.warnSkipped(command, "unknown command \\" & command.text)
+    parser.skipArguments(command)
+    if command.text in OtherModes and parser.token.kind == tkOpenBrace:
+      parser.skipBlock()
 
 proc parseItem(parser: var Parser, items: var seq[Music]) =
   ## Reads the next piece of music and adds it to `items`. Not everything in a source is music, so
@@ -195,7 +324,11 @@ proc parseItem(parser: var Parser, items: var seq[Music]) =
   of tkWord:
     items.add(if parser.token.text in Rests: parser.parseRest() else: parser.parseNote())
   of tkCommand:
-    parser.parseCommand(items)
+    if parser.token.text in parser.variables:
+      items.add parser.variables[parser.token.text]
+      parser.advance()
+    else:
+      parser.parseCommand(items)
   of tkOpenBrace:
     items.add parser.parseSequence()
   of tkTilde:
@@ -205,15 +338,27 @@ proc parseItem(parser: var Parser, items: var seq[Music]) =
     parser.advance()
   of tkBar:
     parser.advance()
+  of tkOpenParen, tkCloseParen, tkOpenBracket, tkCloseBracket, tkColon, tkDash, tkCaret,
+      tkUnderscore:
+    parser.skipMark()
+  of tkScheme:
+    parser.warnSkipped(parser.token, "Scheme expression")
+    parser.advance()
+  of tkOpenAngle:
+    parser.fail("chords are not supported yet")
+  of tkOpenDoubleAngle:
+    parser.fail("simultaneous music is not supported yet")
   else:
     parser.failUnexpected()
 
-proc skipNumber(parser: var Parser) =
-  ## Skips a number with whatever belongs to it, as in `4.`, `3/4` or `1.5\cm`.
-  while parser.token.kind in {tkInt, tkReal, tkDot, tkSlash}:
-    parser.advance()
-  if parser.token.kind == tkCommand and parser.token.text in ["cm", "mm", "in", "pt"]:
-    parser.advance()
+proc valueGoesOn(parser: Parser): bool =
+  ## Whether the next token still belongs to a value that has only had skipped commands so far.
+  ## Without knowing those commands this is a guess: `mark = \fermata` is complete, while the music
+  ## of `mel = \transpose c d` may be on the next line.
+  if parser.token.kind == tkEof or parser.last.kind in {tkCloseBrace, tkString}:
+    result = false
+  else:
+    result = parser.token.kind == tkOpenBrace or parser.token.line == parser.last.line
 
 proc parseAssignment(parser: var Parser) =
   ## Reads `name = value`. Only music is kept.
@@ -222,17 +367,15 @@ proc parseAssignment(parser: var Parser) =
   if parser.token.kind != tkEquals:
     parser.fail("expected = after " & name)
   parser.advance()
-  parser.variables.del name
-  case parser.token.kind
-  of tkDash:
-    parser.advance()
-    parser.skipNumber()
-  of tkInt, tkReal:
-    parser.skipNumber()
-  of tkString, tkScheme:
-    parser.advance()
+  var items: seq[Music]
+  if not parser.skipValue():
+    parser.parseItem(items)
+    while items.len == 0 and parser.valueGoesOn:
+      parser.parseItem(items)
+  if items.len > 0:
+    parser.variables[name] = items[0]
   else:
-    parser.variables[name] = parser.parseMusic(name & " =")
+    parser.variables.del name
 
 proc parse*(source: string): ParsedSource =
   ## Reads all music in `source`. Raises `SourceError` where it cannot make sense of it.
@@ -243,3 +386,5 @@ proc parse*(source: string): ParsedSource =
       parser.parseAssignment()
     else:
       parser.parseItem(result.music)
+  for warning in parser.warnings.values:
+    result.warnings.add warning
