@@ -22,6 +22,7 @@ type
     duration: Duration ## The last duration, for notes that leave theirs out.
     durationLost: bool ## Whether the last duration was in a block we skipped.
     language: Language
+    savedLanguages: seq[Language]
     variables: Table[string, Music]
     otherVariables: HashSet[string] ## Those that do not hold music.
     warnings: OrderedTable[string, Warning] ## By message.
@@ -33,9 +34,10 @@ const
     "locrian"]
   Rests = ["r", "R", "s"]
   # `\include` with one of these does the same as `\language`.
-  LanguageFiles = ["catalan.ly", "deutsch.ly", "english.ly", "espanol.ly", "español.ly",
-    "français.ly", "italiano.ly", "nederlands.ly", "norsk.ly", "portugues.ly", "português.ly",
-    "suomi.ly", "svenska.ly", "vlaams.ly"]
+  LanguageFiles = ["arabic.ly", "bagpipe.ly", "catalan.ly", "deutsch.ly", "english.ly",
+    "espanol.ly", "español.ly", "français.ly", "italiano.ly", "makam.ly", "nederlands.ly",
+    "norsk.ly", "persian.ly", "portugues.ly", "português.ly", "suomi.ly", "svenska.ly",
+    "turkish-makam.ly", "vlaams.ly"]
   Shorthands = {tkDot, tkDash, tkCloseAngle, tkCaret, tkPlus, tkUnderscore, tkBang}
 
 func `$`*(warning: Warning): string =
@@ -454,6 +456,13 @@ proc parseCommand(parser: var Parser, items: var seq[Music]) =
     items[^1] = Music(kind: mkRest, rest: Rest(kind: rkRest, duration: duration))
   of "new", "context": items.add parser.parseContext(command.text)
   of "language": parser.parseLanguage()
+  of "languageSaveAndChange":
+    parser.savedLanguages.add parser.language
+    parser.parseLanguage()
+  of "languageRestore":
+    if parser.savedLanguages.len == 0:
+      failAt(command.line, command.col, "there is no language to restore")
+    parser.language = parser.savedLanguages.pop
   of "markup", "markuplist": parser.skipMarkup()
   of "version": parser.skipArguments(command)
   of "score": discard # the braces after it hold the music

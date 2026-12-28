@@ -176,6 +176,12 @@ suite "languages":
   test "a language that is not supported is an error":
     checkFails("\\language \"italiano\" { do4 }", 1, 11, "italiano")
     checkFails("\\include \"italiano.ly\" { do4 }", 1, 10, "italiano")
+    checkFails("\\include \"bagpipe.ly\" { a4 }", 1, 10, "bagpipe")
+
+  test "a saved language comes back":
+    check parsed("\\languageSaveAndChange \"deutsch\" { h4 b } \\languageRestore { b }") ==
+      "{ b4 bes4 } { b4 }"
+    checkFails("\\languageRestore", 1, 1, "no language to restore")
 
   test "the version is accepted":
     check parsed("\\version \"2.24.0\" { c4 }") == "{ c4 }"
