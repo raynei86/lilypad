@@ -1,0 +1,36 @@
+# lilypad
+
+A command-line tool to turn LilyPond files into MusicXML.
+
+It can't convert anything yet. So far it only splits a LilyPond file into tokens.
+
+## Installation
+
+You need [Nim](https://nim-lang.org/install.html) 2.2.10 or later.
+
+```sh
+nimble install https://github.com/raynei86/lilypad
+```
+
+This puts `lilypad` in `~/.nimble/bin`. If your shell can't find it, add that directory to your
+`PATH`.
+
+To build from source instead:
+
+```sh
+git clone https://github.com/raynei86/lilypad
+cd lilypad
+nimble build
+```
+
+This leaves the binary in the project directory, so run it as `./lilypad`.
+
+To check that it works, print the tokens of a LilyPond file:
+
+```sh
+lilypad --tokens score.ly
+```
+
+## License
+
+GPL-3.0-only. The scores in `tests/scores` are in the public domain.
