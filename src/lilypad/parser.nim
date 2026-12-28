@@ -151,7 +151,8 @@ proc parsePitch(parser: var Parser): Pitch =
     parser.advance()
   if parser.token.kind in {tkBang, tkQuestion}:
     parser.warnSkipped(parser.token, "cautionary accidental")
-    parser.advance()
+    while parser.token.kind in {tkBang, tkQuestion}:
+      parser.advance()
   if parser.token.kind == tkEquals: # as in `c'='`
     parser.warnSkipped(parser.token, "octave check")
     parser.advance()
@@ -273,7 +274,8 @@ proc skipMark(parser: var Parser, mark: Token) =
       parser.advance()
   of tkDash, tkCaret, tkUnderscore:
     # Before anything else, such as `^\markup` or `_(`, these only choose above or below.
-    if parser.token.kind in Shorthands + {tkInt, tkString}:
+    if parser.token.kind in Shorthands + {tkInt, tkString} or
+        (parser.token.kind == tkWord and not parser.atNote):
       parser.warnSkipped(mark, "articulation, fingering or text")
       parser.advance()
   else: # the end of a slur or beam

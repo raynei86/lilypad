@@ -337,6 +337,16 @@ suite "marks on notes":
     check warnings("{ cis!4 d'?8 e4:16 }") == @[
       "1:6: warning: skipped cautionary accidental (2 times)", "1:16: warning: skipped tremolo"]
 
+  test "a note can have several cautionary accidentals":
+    check parsed("{ cis!?4 d'!!8 e??= }") == "{ cis4 d'8 e8 }"
+    check "1:6: warning: skipped cautionary accidental (3 times)" in
+      warnings("{ cis!?4 d'!!8 e??= }")
+
+  test "a text needs no quotes if it is a single word":
+    check parsed("{ d8^cresc e'_dim }") == "{ d8 e'8 }"
+    check warnings("{ d8^cresc e'_dim }") == @[
+      "1:5: warning: skipped articulation, fingering or text (2 times)"]
+
   test "octave checks are skipped with a warning":
     check parsed("{ c'4 e'='4 f'!=''8 g= }") == "{ c'4 e'4 f'8 g8 }"
     check "1:9: warning: skipped octave check (3 times)" in warnings("{ c'4 e'='4 f'!=''8 g= }")

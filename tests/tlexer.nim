@@ -109,6 +109,11 @@ suite "Scheme":
       check kinds(source) == @[tkScheme]
       check texts(source) == @[source]
 
+  test "there may be blanks before an expression":
+    check texts("# 0 c") == @["# 0", "c"]
+    check texts("#' color #\n(a b)") == @["#' color", "#\n(a b)"]
+    checkFails("c # ", 1, 3)
+
   test "an atom ends at whitespace or a parenthesis":
     check texts("#UP c") == @["#UP", "c"]
     check texts("#UP)") == @["#UP", ")"]
@@ -134,7 +139,7 @@ suite "Scheme":
     checkFails("#(a #\\", 1, 2)
 
   test "a hash or dollar sign needs an expression":
-    checkFails("# c", 1, 1)
+    checkFails("# )", 1, 1)
     checkFails("c $", 1, 3)
 
 suite "whitespace and comments":

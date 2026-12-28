@@ -200,7 +200,7 @@ proc readScheme(lexer: var Lexer): string =
   ## Reads a Scheme expression without evaluating it.
   let (start, line, col) = (lexer.pos, lexer.line, lexer.col)
   lexer.advance()
-  while lexer.peek in SchemePrefixes:
+  while lexer.peek in SchemePrefixes + Whitespace:
     lexer.advance()
   case lexer.peek
   of '(':
@@ -212,7 +212,8 @@ proc readScheme(lexer: var Lexer): string =
     while not lexer.atEnd and lexer.peek notin SchemeDelimiters:
       lexer.advance()
     if lexer.pos == atom:
-      failAt(line, col, "expected a Scheme expression after " & lexer.source[start..<atom])
+      failAt(line, col, "expected a Scheme expression after " &
+        lexer.source[start..<atom].strip)
   result = lexer.source[start..<lexer.pos]
 
 proc readSymbol(lexer: var Lexer): (TokenKind, string) =
