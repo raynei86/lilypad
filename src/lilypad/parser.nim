@@ -512,7 +512,10 @@ proc parseCommand(parser: var Parser, items: var seq[Music]) =
       parser.trillHasPitch = true
     elif command.text == "startTrillSpan" and parser.trillHasPitch:
       parser.trillHasPitch = false
-      parser.skipArgument(argPitch)
+      if parser.atPitch:
+        discard parser.parseNote()
+      elif parser.token.kind == tkOpenAngle:
+        discard parser.parseChord()
     elif command.text == "repeat":
       items.add parser.parseRepeat()
     elif command.text in OtherModes and parser.token.kind == tkOpenBrace:

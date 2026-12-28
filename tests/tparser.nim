@@ -428,6 +428,11 @@ suite "marks on notes":
     let source = "{ \\pitchedTrill c'2 \\startTrillSpan es' d'4 \\startTrillSpan e' }"
     check parsed(source) == "{ c'2 d'4 e'4 }"
 
+  test "the second pitch of a trill may have a duration or be a chord":
+    check parsed("{ \\pitchedTrill c'2 \\startTrillSpan d'4 g' }") == "{ c'2 g'4 }"
+    check parsed("{ \\pitchedTrill c'2 \\startTrillSpan <d' f'> g'4 }") == "{ c'2 g'4 }"
+    check parsed("{ \\pitchedTrill c'2 \\startTrillSpan <d'>4 g' }") == "{ c'2 g'4 }"
+
   test "a tie may come after other marks":
     check parsed("{ c4->)\\mf~ c }") == "{ c4 ~ c4 }"
 
