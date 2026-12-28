@@ -1,0 +1,8 @@
+# nimble build output
+/lilypad
+/lilypad.exe
+
+# Test binaries are built next to their sources
+/tests/*
+!/tests/*.nim
+!/tests/*.nims
