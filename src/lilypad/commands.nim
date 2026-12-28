@@ -56,29 +56,29 @@ const
       "semiflat semisharp sesquiflat sesquisharp sharp strut text-common-time text-cut-time " &
       "text-doubleflat text-doublesharp text-flat text-natural text-sharp varcoda":
       (0, 0),
-    "annotate-moving bold box bracket caps center-align center-column circle column column- " &
-      "lines concat dir-column dynamic ellipse figured-bass fill-line finger first-visible " &
-      "fontCaps hbracket huge italic justified-lines justify justify-line large larger left- " &
-      "align left-column line normal-size-sub normal-size-super normal-text normal-weight " &
-      "normalsize number oval overlay overtie parenthesize right-align right-column rounded-box " &
-      "sans serif small smallCaps smaller sub super teeny tie tiny transparent typewriter " &
-      "underline undertie upright vcenter volta-number whiteout with-true-dimensions wordwrap " &
-      "wordwrap-lines":
+    "annotate-moving bold box bracket caps center-align center-column circle column " &
+      "column-lines concat dir-column dynamic ellipse figured-bass fill-line finger " &
+      "first-visible fontCaps hbracket huge italic justified-lines justify justify-line large " &
+      "larger left-align left-column line normal-size-sub normal-size-super normal-text " &
+      "normal-weight normalsize number oval overlay overtie parenthesize right-align " &
+      "right-column rounded-box sans serif small smallCaps smaller sub super teeny tie tiny " &
+      "transparent typewriter underline undertie upright vcenter volta-number whiteout " &
+      "with-true-dimensions wordwrap wordwrap-lines":
       (0, 1),
     "auto-footnote combine footnote fraction with-dimensions-from with-outline":
       (0, 2),
-    "abs-hspace abs-vspace accidental backslashed-digit bar-line char compound-meter draw- " &
-      "dashed-line draw-dotted-line draw-line fret-diagram fret-diagram-terse fret-diagram- " &
-      "verbose fromproperty harp-pedal hspace justify-field justify-string left-brace lookup " &
-      "markalphabet markletter multi-measure-rest-by-number musicglyph polygon postscript " &
-      "property-recursive rest rhythm right-brace score simple slashed-digit text-accidental " &
-      "tied-lyric triangle verbatim-file vspace wordwrap-field wordwrap-string":
+    "abs-hspace abs-vspace accidental backslashed-digit bar-line char compound-meter " &
+      "draw-dashed-line draw-dotted-line draw-line fret-diagram fret-diagram-terse " &
+      "fret-diagram-verbose fromproperty harp-pedal hspace justify-field justify-string " &
+      "left-brace lookup markalphabet markletter multi-measure-rest-by-number musicglyph " &
+      "polygon postscript property-recursive rest rhythm right-brace score simple slashed-digit " &
+      "text-accidental tied-lyric triangle verbatim-file vspace wordwrap-field wordwrap-string":
       (1, 0),
-    "abs-fontsize conditional-trill-markup font-select fontsize halign hcenter-in if keep- " &
-      "with-tag lower magnify on-the-fly override override-lines pad-around pad-markup pad-x " &
-      "pad-x-left pad-x-right page-link raise remove-with-tag replace rotate scale table tag " &
-      "translate translate-scaled unless with-color with-link with-string-transformer with- " &
-      "true-dimension with-url":
+    "abs-fontsize conditional-trill-markup font-select fontsize halign hcenter-in if " &
+      "keep-with-tag lower magnify on-the-fly override override-lines pad-around pad-markup " &
+      "pad-x pad-x-left pad-x-right page-link raise remove-with-tag replace rotate scale table " &
+      "tag translate translate-scaled unless with-color with-link with-string-transformer " &
+      "with-true-dimension with-url":
       (1, 1),
     "append-to-tag page-ref push-to-tag replace-with-tag with-dimension-from":
       (1, 2),

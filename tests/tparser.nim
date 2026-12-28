@@ -369,6 +369,7 @@ suite "parts without music":
   test "markup ends after its text":
     for markup in ["\\markup \\dynamic f", "\\markup \\bold a", "\\markup \\italic rit.",
         "\\markup (rit.)", "\\markup \\fontsize #2 \\bold { a b }", "\\markup a",
+        "\\markup \\left-align f", "\\markup \\normal-size-super f",
         "\\markup \\with-url #\"x\" \"y\"", "\\markup \\fraction 1 2",
         "\\markup \\combine \"x\" { y }",
         "\\markuplist { a b }", "\\markup \\column { a \\bold b }"]:
