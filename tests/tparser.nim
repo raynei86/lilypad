@@ -176,6 +176,8 @@ suite "variables":
     check parsed("size = 3 { c4 }") == "{ c4 }"
     check parsed("width = -1.5\\cm { c4 }") == "{ c4 }"
     check parsed("meter = 3/4 { c4 }") == "{ c4 }"
+    check parsed("name = Violin { c4 }") == "{ c4 }"
+    check parsed("stacc = -. { c4 }") == "{ c4 }"
     check parsed("big = ##t { c4 }") == "{ c4 }"
 
   test "a name without a value is an error":
@@ -213,7 +215,10 @@ suite "unknown commands":
         "\\ottava #1", "\\override NoteHead.color = #red", "\\override Stem.length = -3.5",
         "\\override Stem #'length-fraction = #(magstep -4)", "\\override Stem.length =\n #3",
         "\\unset Staff.foo", "\\set Staff.midiInstrument = \"flute\"", "\\change Staff = \"up\"",
-        "\\tweak color #red"]:
+        "\\tweak color #red", "\\change Staff = up", "\\set Staff.instrumentName = Violin",
+        "\\tempo \\markup { x } 4 = 60", "\\tempo 4 = 60-72", "\\set Timing.beatStructure = 2,1,2",
+        "\\offset positions #'(1 . 2) Beam", "\\tag #'part", "\\mark \\default", "\\mark 3",
+        "\\slurDashPattern 0.5 0.75", "\\revert Stem #'length", "\\accidentalStyle modern"]:
       check parsed("{ " & command & " c4 }") == "{ c4 }"
       check warnings("{ " & command & " c4 }").len == 1
 
@@ -221,6 +226,8 @@ suite "unknown commands":
     check parsed("{ \\repeat volta 2 { c4 } }") == "{ { c4 } }"
     check parsed("{ \\repeat unfold 4 c4 }") == "{ c4 }"
     check parsed("{ \\tuplet 3/2 { c8 d e } }") == "{ { c8 d8 e8 } }"
+    check parsed("{ \\tuplet 3/2 8. { c8 } }") == "{ { c8 } }"
+    check parsed("{ \\volta 1,2 { c8 } }") == "{ { c8 } }"
 
   test "pitches that are arguments are not notes":
     check parsed("\\transpose c d' { e4 }") == "{ e4 }"
@@ -230,6 +237,7 @@ suite "unknown commands":
     checkFails("{ \\break ciss4 }", 1, 10, "unknown note name \"ciss\"")
     checkFails("{ \\repeat unfold 4 ciss4 }", 1, 20, "unknown note name \"ciss\"")
     checkFails("{ \\tweak color #red ciss4 }", 1, 21, "unknown note name \"ciss\"")
+    checkFails("{ \\omit Stem cih4 }", 1, 14, "unknown note name \"cih\"")
 
   test "a rest after a command is kept":
     check parsed("{ \\repeat unfold 4 r8 \\unset Staff.foo s4 \\break R1 }") == "{ r8 s4 R1 }"
@@ -242,10 +250,19 @@ suite "unknown commands":
     check parsed("short = \\revert Stem.length\nmel = { c4 }\n\\mel") == "{ c4 }"
     check parsed("mark = \\fermata\nmel = { c4 }\n\\mel") == "{ c4 }"
     check parsed("mark = \\fermata\n\\score { { c4 } }") == "{ { c4 } }"
+    check parsed("free = \\cadenzaOn\n{ c4 }") == "{ c4 }"
 
   test "a variable's music may come after skipped commands":
     check parsed("mel = \\transpose c d { e4 }\n\\mel") == "{ e4 }"
     check parsed("mel = \\transpose c d\n{ e4 }\n\\mel") == "{ e4 }"
+    check parsed("mel = \\transpose c d\n\\relative c' { e4 }\n{ \\mel }") ==
+      "{ \\relative c' { e4 } }"
+    check parsed("mel = \\tag \"x\" { c4 }\n{ e4 \\mel }") == "{ e4 { c4 } }"
+
+  test "the endings of a repeat stay with it":
+    let music = "\\repeat volta 2 { c4 } \\alternative { { d4 } { e4 } }"
+    check parsed("mel = " & music & "\n\\mel") == "{ { c4 } { { d4 } { e4 } } }"
+    check parsed("\\relative c' " & music) == "\\relative c' { { c4 } { { d4 } { e4 } } }"
 
   test "a variable without music counts as unknown":
     let source = "mark = \\fermata\n\\relative { c4 \\mark }"

@@ -1,7 +1,7 @@
 ## Reads one voice of music from LilyPond source text.
 
 import std/[math, options, rationals, strutils, tables]
-import ./[lexer, music, notenames]
+import ./[commands, lexer, music, notenames]
 
 type
   Warning* = object
@@ -32,15 +32,6 @@ const
   LanguageFiles = ["catalan.ly", "deutsch.ly", "english.ly", "espanol.ly", "español.ly",
     "français.ly", "italiano.ly", "nederlands.ly", "norsk.ly", "portugues.ly", "português.ly",
     "suomi.ly", "svenska.ly", "vlaams.ly"]
-  # Commands whose block says nothing about the notes.
-  Settings = ["header", "layout", "midi", "paper", "with"]
-  # Commands whose block is not written as notes.
-  OtherModes = ["addlyrics", "chordmode", "chords", "drummode", "drums", "figuremode", "figures",
-    "lyricmode", "lyrics", "lyricsto"]
-  # Commands with words among their arguments. After any other command a word is a note, or a
-  # mistake that should not go unnoticed.
-  WordCommands = ["accidentalStyle", "change", "hide", "offset", "omit", "override", "repeat",
-    "revert", "set", "shape", "tweak", "unset"]
   Shorthands = {tkDot, tkDash, tkCloseAngle, tkCaret, tkPlus, tkUnderscore, tkBang}
 
 func `$`*(warning: Warning): string =
@@ -186,43 +177,6 @@ proc skipBlock(parser: var Parser) =
     if depth == 0:
       break
 
-proc skipValue(parser: var Parser): bool =
-  ## Skips the value after an equals sign, unless it is a command or music.
-  if parser.token.kind == tkDash:
-    parser.advance()
-  case parser.token.kind
-  of tkString, tkScheme:
-    parser.advance()
-    result = true
-  of tkInt, tkReal: # may go on, as in `4.`, `3/4` or `1.5\cm`
-    while parser.token.kind in {tkInt, tkReal, tkDot, tkSlash}:
-      parser.advance()
-    if parser.token.kind == tkCommand and parser.token.text in ["cm", "mm", "in", "pt"]:
-      parser.advance()
-    result = true
-  else:
-    result = false
-
-proc skipArguments(parser: var Parser, command: Token) =
-  ## Skips what looks like arguments of a command we do not know. They have to be on its line.
-  let pitches = case command.text
-    of "transpose": 2
-    of "transposition", "octaveCheck": 1
-    else: 0
-  for _ in 1..pitches:
-    discard parser.parsePitch()
-
-  var kinds = {tkInt, tkReal, tkString, tkScheme, tkDot, tkSlash, tkStar}
-  if command.text in WordCommands:
-    kinds.incl tkWord
-  while parser.token.kind in kinds and parser.token.line == command.line and not parser.atNote:
-    if command.text in ["repeat", "tweak"] and parser.token.kind in {tkInt, tkScheme}:
-      kinds.excl tkWord # the last argument, so the next word is a note
-    parser.advance()
-  if parser.token.kind == tkEquals:
-    parser.advance()
-    discard parser.skipValue()
-
 proc skipMarkup(parser: var Parser) =
   ## Skips a `{ }` block, or a single text such as `\bold "Fine"`.
   while parser.token.kind in {tkCommand, tkScheme, tkInt, tkReal}:
@@ -232,10 +186,9 @@ proc skipMarkup(parser: var Parser) =
   elif parser.token.kind == tkString or (parser.token.kind == tkWord and not parser.atNote):
     parser.advance()
 
-proc skipMark(parser: var Parser) =
-  ## Skips a mark on a note, such as `(`, `-.` or `^"text"`.
-  let mark = parser.token
-  parser.advance()
+proc skipMark(parser: var Parser, mark: Token) =
+  ## Skips a mark on a note, such as `(`, `-.` or `^"text"`, of which `mark` is the first token and
+  ## has been read already.
   case mark.kind
   of tkOpenParen:
     parser.warnSkipped(mark, "slur")
@@ -252,6 +205,111 @@ proc skipMark(parser: var Parser) =
       parser.advance()
   else: # the end of a slur or beam
     discard
+
+proc skipNumber(parser: var Parser): bool {.discardable.} =
+  ## Skips a number with all that belongs to it, as in `-1`, `4.`, `2/3`, `8*3` or `1,2`.
+  if parser.token.kind == tkDash:
+    let dash = parser.token
+    parser.advance()
+    if parser.token.kind notin {tkInt, tkReal}: # an articulation such as `-.`
+      parser.skipMark(dash)
+      return true
+  result = parser.token.kind in {tkInt, tkReal}
+  if result:
+    parser.advance()
+    while parser.token.kind in {tkDot, tkSlash, tkStar, tkComma}:
+      parser.advance()
+      if parser.last.kind != tkDot and parser.token.kind in {tkInt, tkReal}:
+        parser.advance()
+
+proc skipText(parser: var Parser): bool {.discardable.} =
+  ## Skips a string, word, markup or Scheme expression.
+  if parser.token.kind in {tkString, tkScheme} or
+      (parser.token.kind == tkWord and not parser.atNote):
+    parser.advance()
+    result = true
+  elif parser.token.kind == tkCommand and parser.token.text == "markup":
+    parser.advance()
+    parser.skipMarkup()
+    result = true
+
+proc skipKey(parser: var Parser) =
+  ## Skips a name such as `color`, `Staff.Stem` or `#'color`.
+  if parser.token.kind == tkScheme:
+    parser.advance()
+  elif parser.token.kind in {tkWord, tkString} and not parser.atNote:
+    parser.advance()
+    while parser.token.kind == tkDot:
+      parser.advance()
+      if parser.token.kind in {tkWord, tkString, tkInt, tkReal}:
+        parser.advance()
+
+proc skipArguments(parser: var Parser, command: Token)
+
+proc skipAssigned(parser: var Parser) =
+  ## Skips the value after an equals sign. That is never music.
+  case parser.token.kind
+  of tkInt, tkReal, tkDash:
+    parser.skipNumber()
+    if parser.token.kind == tkCommand and parser.token.text in ["cm", "mm", "in", "pt"]:
+      parser.advance()
+  of tkWord:
+    parser.advance()
+  of tkCommand:
+    if not parser.skipText():
+      let command = parser.token
+      parser.advance()
+      parser.skipArguments(command)
+  else:
+    parser.skipText()
+
+proc skipArgument(parser: var Parser, argument: Argument) =
+  ## Skips an argument if it is there. Anything else is left for the caller, who will complain if it
+  ## makes no sense as music.
+  case argument
+  of argNumber:
+    if parser.token.kind == tkScheme: # as in `\ottava #1`
+      parser.advance()
+    else:
+      parser.skipNumber()
+  of argText:
+    parser.skipText()
+  of argValue:
+    if parser.token.kind == tkCommand and parser.token.text == "default":
+      parser.advance()
+    elif not parser.skipText():
+      parser.skipNumber()
+  of argKey:
+    parser.skipKey()
+  of argName:
+    parser.skipKey()
+    while parser.token.kind == tkScheme:
+      parser.advance()
+  of argAssigned:
+    if parser.token.kind == tkEquals:
+      parser.advance()
+      parser.skipAssigned()
+  of argMetronome:
+    parser.skipNumber()
+    if parser.token.kind == tkEquals:
+      parser.advance()
+      parser.skipNumber()
+      if parser.token.kind == tkDash: # a range such as `60-72`
+        parser.skipNumber()
+  of argPitch:
+    if parser.atPitch:
+      discard parser.parsePitch()
+  of argMusic:
+    discard
+
+proc skipArguments(parser: var Parser, command: Token) =
+  if command.text.takesArguments:
+    for argument in command.text.arguments:
+      parser.skipArgument(argument)
+  else:
+    # On a later line this may be something else, such as the next assignment.
+    while parser.token.kind in {tkString, tkScheme} and parser.token.line == command.line:
+      parser.advance()
 
 proc parseItem(parser: var Parser, items: var seq[Music])
 
@@ -293,6 +351,12 @@ proc parseContext(parser: var Parser, command: string): Music =
     parser.advance()
   result = parser.parseMusic("\\" & command)
 
+proc parseRepeat(parser: var Parser): Music =
+  ## Reads the music of a `\repeat` together with its `\alternative`, which stands outside of it.
+  result = parser.parseMusic("\\repeat")
+  if parser.token.kind == tkCommand and parser.token.text == "alternative":
+    result = Music(kind: mkSequence, items: @[result, parser.parseMusic("\\repeat")])
+
 proc parseCommand(parser: var Parser, items: var seq[Music]) =
   let command = parser.token
   parser.advance()
@@ -314,7 +378,9 @@ proc parseCommand(parser: var Parser, items: var seq[Music]) =
   else:
     parser.warnSkipped(command, "unknown command \\" & command.text)
     parser.skipArguments(command)
-    if command.text in OtherModes and parser.token.kind == tkOpenBrace:
+    if command.text == "repeat":
+      items.add parser.parseRepeat()
+    elif command.text in OtherModes and parser.token.kind == tkOpenBrace:
       parser.skipBlock()
 
 proc parseItem(parser: var Parser, items: var seq[Music]) =
@@ -340,7 +406,9 @@ proc parseItem(parser: var Parser, items: var seq[Music]) =
     parser.advance()
   of tkOpenParen, tkCloseParen, tkOpenBracket, tkCloseBracket, tkColon, tkDash, tkCaret,
       tkUnderscore:
-    parser.skipMark()
+    let mark = parser.token
+    parser.advance()
+    parser.skipMark(mark)
   of tkScheme:
     parser.warnSkipped(parser.token, "Scheme expression")
     parser.advance()
@@ -351,14 +419,13 @@ proc parseItem(parser: var Parser, items: var seq[Music]) =
   else:
     parser.failUnexpected()
 
-proc valueGoesOn(parser: Parser): bool =
-  ## Whether the next token still belongs to a value that has only had skipped commands so far.
-  ## Without knowing those commands this is a guess: `mark = \fermata` is complete, while the music
-  ## of `mel = \transpose c d` may be on the next line.
-  if parser.token.kind == tkEof or parser.last.kind in {tkCloseBrace, tkString}:
+proc valueGoesOn(parser: Parser, skipped: Token): bool =
+  ## Whether a value that begins with something we skipped is not complete yet.
+  if skipped.kind != tkCommand or skipped.text in Settings or skipped.text in OtherModes or
+      skipped.text == "markup" or parser.token.kind == tkEof:
     result = false
   else:
-    result = parser.token.kind == tkOpenBrace or parser.token.line == parser.last.line
+    result = skipped.text.needsMusic or parser.token.line == parser.last.line
 
 proc parseAssignment(parser: var Parser) =
   ## Reads `name = value`. Only music is kept.
@@ -368,10 +435,15 @@ proc parseAssignment(parser: var Parser) =
     parser.fail("expected = after " & name)
   parser.advance()
   var items: seq[Music]
-  if not parser.skipValue():
-    parser.parseItem(items)
-    while items.len == 0 and parser.valueGoesOn:
+  if parser.token.kind in {tkInt, tkReal, tkDash, tkString, tkScheme} or
+      (parser.token.kind == tkWord and not parser.atNote):
+    parser.skipAssigned()
+  else:
+    var goesOn = true
+    while goesOn:
+      let start = parser.token
       parser.parseItem(items)
+      goesOn = items.len == 0 and parser.valueGoesOn(start)
   if items.len > 0:
     parser.variables[name] = items[0]
   else:
