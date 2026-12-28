@@ -39,6 +39,34 @@ suite "lilypad --tokens":
     check "missing.ly" in output
     check "Traceback" notin output
 
+suite "lilypad --tree":
+  test "prints the music with one element per line":
+    check run("--tree", score("mel = \\relative c' { \\key d \\minor c4 { d } }\n\\mel")) == ("""
+\relative c' {
+  \key d \minor
+  c4
+  {
+    d4
+  }
+}
+""", 0)
+
+  test "prints warnings to stderr":
+    let path = score("{ \\stemUp c4 }")
+    check run("--tree", path).output.startsWith(path &
+      ":1:3: warning: skipped unknown command \\stemUp\n")
+    let (output, _) = execCmdEx(quoteShellCommand([binary, "--tree", path]), options = {})
+    check output == "{\n  c4\n}\n"
+
+  test "stops at a chord and names the place":
+    let path = score("{ <c e>4 }")
+    check run("--tree", path) == (path & ":1:3: chords are not supported yet\n", 1)
+
+  test "cannot be combined with --tokens":
+    let (output, exitCode) = run("--tree", "--tokens", score("c"))
+    check exitCode == 1
+    check "Usage: lilypad" in output
+
 suite "lilypad arguments":
   test "--help prints the usage to stdout":
     let (output, exitCode) = execCmdEx(quoteShellCommand([binary, "--help"]), options = {})
@@ -58,9 +86,11 @@ suite "lilypad arguments":
     check exitCode == 1
     check "--nope" in output
 
-  test "converting says that it is not possible yet":
-    let (output, exitCode) = run(score("c"))
+  test "converting prints warnings, then says that exporting is not possible yet":
+    let path = score("{ \\stemUp c4 }")
+    let (output, exitCode) = run(path)
     check exitCode == 1
+    check output.startsWith(path & ":1:3: warning: skipped unknown command \\stemUp\nlilypad: ")
     check "not implemented" in output
 
 removeDir(dir)

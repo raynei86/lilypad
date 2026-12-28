@@ -1,10 +1,11 @@
-import std/[parseopt, strutils]
-import lilypad/lexer
+import std/[options, parseopt, strutils]
+import lilypad/[lexer, music, parser]
 
 const Usage = """
 Usage: lilypad [options] FILE
 
   --tokens    print the tokens in FILE, for debugging
+  --tree      print the music as the parser reads it, for debugging
   -h, --help  show this help"""
 
 proc printTokens(path: string) =
@@ -15,9 +16,32 @@ proc printTokens(path: string) =
     echo token.line, ":", token.col, "\t", token.kind, "\t", token.text.replace("\n", "\\n")
     token = lexer.next()
 
+proc printTree(items: seq[Music], indent = "") =
+  ## Prints music as LilyPond source, with one element per line.
+  for item in items:
+    case item.kind
+    of mkSequence:
+      echo indent, "{"
+      printTree(item.items, indent & "  ")
+      echo indent, "}"
+    of mkRelative:
+      let reference = if item.reference.isSome: $item.reference.get & " " else: ""
+      echo indent, "\\relative ", reference, "{"
+      printTree(item.body, indent & "  ")
+      echo indent, "}"
+    else:
+      echo indent, item
+
+proc readMusic(path: string): seq[Music] =
+  ## Parses a file and prints the warnings.
+  let parsed = parse(readFile(path))
+  for warning in parsed.warnings:
+    stderr.writeLine path, ":", warning
+  result = parsed.music
+
 proc main() =
   var path = ""
-  var tokens = false
+  var tokens, tree = false
   for kind, key, _ in getopt():
     case kind
     of cmdArgument:
@@ -28,6 +52,8 @@ proc main() =
       case key
       of "tokens":
         tokens = true
+      of "tree":
+        tree = true
       of "help", "h":
         echo Usage
         return
@@ -39,11 +65,17 @@ proc main() =
 
   if path.len == 0:
     quit("lilypad: expected a file\n\n" & Usage)
-  if not tokens:
-    quit("lilypad: converting to MusicXML is not implemented yet, only --tokens is")
+  if tokens and tree:
+    quit("lilypad: --tokens and --tree cannot be combined\n\n" & Usage)
 
   try:
-    printTokens(path)
+    if tokens:
+      printTokens(path)
+    elif tree:
+      printTree(readMusic(path))
+    else:
+      discard readMusic(path)
+      quit("lilypad: exporting to MusicXML is not implemented yet, use --tree to see the music")
   except SourceError as e:
     quit(path & ":" & e.msg)
   except IOError as e:
