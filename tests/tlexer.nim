@@ -102,6 +102,41 @@ suite "strings":
     checkFails("c\n \"abc", 2, 2)
     checkFails("\"abc\\", 1, 1)
 
+suite "Scheme":
+  test "an expression is one token with its source text":
+    for source in ["##t", "#-3.5", "#'color", "#UP", "$foo", "#@foo", "#\"a \\\" b\"",
+        "#'(1 . 2)", "##(1 2)", "#`(a ,b)", "#(define (f x)\n  (* x 2))"]:
+      check kinds(source) == @[tkScheme]
+      check texts(source) == @[source]
+
+  test "an atom ends at whitespace or a parenthesis":
+    check texts("#UP c") == @["#UP", "c"]
+    check texts("#UP)") == @["#UP", ")"]
+
+  test "an atom does not end at a brace":
+    check texts("#3} }") == @["#3}", "}"]
+
+  test "a list ends at its closing parenthesis":
+    check texts("#(a (b))c") == @["#(a (b))", "c"]
+
+  test "parentheses in strings, comments and characters do not count":
+    for source in ["#(a \")\" b)", "#(a ; )\n b)", "#(a #\\) b)", "#(a #\\\" b)"]:
+      check texts(source) == @[source]
+
+  test "a list may contain LilyPond code":
+    check texts("#(f #{ c4( d) #})") == @["#(f #{ c4( d) #})"]
+
+  test "positions continue after a list":
+    check positions("#(a\n b) c") == @[(1, 1), (2, 5)]
+
+  test "an unclosed list is reported where it opens":
+    checkFails("c #(a (b)", 1, 4)
+    checkFails("#(a #\\", 1, 2)
+
+  test "a hash or dollar sign needs an expression":
+    checkFails("# c", 1, 1)
+    checkFails("c $", 1, 3)
+
 suite "whitespace and comments":
   test "empty and blank sources have no tokens":
     check tokenize("").len == 0

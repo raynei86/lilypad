@@ -17,6 +17,7 @@ type
     tkInt = "integer"
     tkReal = "real"
     tkString = "string"
+    tkScheme = "Scheme expression"
     # Double angles come first, so that they win over single ones.
     tkOpenDoubleAngle = "<<"
     tkCloseDoubleAngle = ">>"
@@ -63,6 +64,8 @@ const
   ByteOrderMark = "\xEF\xBB\xBF"
   WordLetters = Letters + {'\x80'..'\xFF'} # every byte of a non-ASCII character counts as a letter
   CommandSymbols = {'!', '(', ')', '<', '>', '[', ']', '\\', '-', '^', '~', '%', '*', '='}
+  SchemePrefixes = {'#', '\'', '`', ',', '@'} # as in `##t`, `#'color` and `#@notes`
+  SchemeDelimiters = Whitespace + {'(', ')', '"', ';'}
 
 proc fail(line, col: int, message: string) {.noinline, noreturn.} =
   let error = newException(LexError, $line & ":" & $col & ": " & message)
@@ -95,6 +98,10 @@ proc advance(lexer: var Lexer, count = 1) =
     elif c notin '\x80'..'\xBF': # the later bytes of a UTF-8 character
       inc lexer.col
 
+proc skipLine(lexer: var Lexer) =
+  while not lexer.atEnd and lexer.peek != '\n':
+    lexer.advance()
+
 proc skipBlockComment(lexer: var Lexer) =
   let (line, col) = (lexer.line, lexer.col)
   while not lexer.lookingAt("%}"):
@@ -109,8 +116,7 @@ proc skipBlanks(lexer: var Lexer) =
     if lexer.lookingAt("%{"):
       lexer.skipBlockComment()
     elif lexer.peek == '%':
-      while not lexer.atEnd and lexer.peek != '\n':
-        lexer.advance()
+      lexer.skipLine()
     elif lexer.peek in Whitespace:
       lexer.advance()
     else:
@@ -164,6 +170,50 @@ proc readCommand(lexer: var Lexer): string =
     result = $first
     lexer.advance()
 
+proc skipSchemeList(lexer: var Lexer) =
+  ## Skips to the parenthesis that closes the one at the current position. LilyPond code in
+  ## `#{ #}` is skipped as if it were Scheme, so its parentheses have to balance too.
+  let (line, col) = (lexer.line, lexer.col)
+  var depth = 0
+  while true:
+    if lexer.atEnd:
+      fail(line, col, "unclosed Scheme expression")
+    elif lexer.lookingAt("#\\"): # a character such as `#\(`
+      lexer.advance(2)
+      if not lexer.atEnd:
+        lexer.advance()
+    elif lexer.peek == '"':
+      discard lexer.readString()
+    elif lexer.peek == ';':
+      lexer.skipLine()
+    else:
+      case lexer.peek
+      of '(': inc depth
+      of ')': dec depth
+      else: discard
+      lexer.advance()
+      if depth == 0:
+        break
+
+proc readScheme(lexer: var Lexer): string =
+  ## Reads a Scheme expression without evaluating it.
+  let (start, line, col) = (lexer.pos, lexer.line, lexer.col)
+  lexer.advance()
+  while lexer.peek in SchemePrefixes:
+    lexer.advance()
+  case lexer.peek
+  of '(':
+    lexer.skipSchemeList()
+  of '"':
+    discard lexer.readString()
+  else:
+    let atom = lexer.pos
+    while not lexer.atEnd and lexer.peek notin SchemeDelimiters:
+      lexer.advance()
+    if lexer.pos == atom:
+      fail(line, col, "expected a Scheme expression after " & lexer.source[start..<atom])
+  result = lexer.source[start..<lexer.pos]
+
 proc readSymbol(lexer: var Lexer): (TokenKind, string) =
   for kind in Symbols:
     if lexer.lookingAt($kind):
@@ -183,6 +233,7 @@ proc next*(lexer: var Lexer): Token =
       of Digits: lexer.readNumber()
       of '"': (tkString, lexer.readString())
       of '\\': (tkCommand, lexer.readCommand())
+      of '#', '$': (tkScheme, lexer.readScheme())
       else: lexer.readSymbol()
 
 proc tokenize*(source: string): seq[Token] =
