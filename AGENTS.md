@@ -6,12 +6,21 @@ parser reads a single voice, including chords. The MusicXML output doesn't exist
 ## Commands
 
 ```sh
+nim check src/lilypad.nim    # look for compile errors in all of src, without building
 nimble build                 # build ./lilypad
 nimble test                  # run every tests/t*.nim
 nim c -r tests/tlexer.nim    # run one test file
 ./lilypad --tokens score.ly  # see what the lexer makes of a file
 ./lilypad --tree score.ly    # see what the parser makes of it
 ```
+
+Run `nim check` after every edit, before the tests. It takes a second or two and reports all errors
+instead of stopping at the first.
+
+- It follows imports, but doesn't look at what uses a file. After changing a module, check
+  `src/lilypad.nim` and the tests for that module, such as `nim check tests/tparser.nim`.
+- It succeeds despite hints and warnings, so read those too. They point out unused imports and
+  variables. `--hints:off` hides the unused variables.
 
 Code has to work with Nim 2.2.10. Nimble may use a newer version than the `nim` on your `PATH`.
 
