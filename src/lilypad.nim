@@ -1,8 +1,11 @@
-import std/[parseopt, strutils]
-import lilypad/[lexer, music, parser]
+import std/[os, parseopt, strutils]
+import lilypad/[commands, lexer, music, musicxml, parser, voice]
 
 const Usage = """
 Usage: lilypad [options] FILE
+
+Turns score.ly into score.musicxml in the current directory. If there are more scores in the file,
+they go to score-1.musicxml, score-2.musicxml and so on. Replaces files that already exist.
 
   --tokens    print the tokens in FILE, for debugging
   --tree      print the music as the parser reads it, for debugging
@@ -27,12 +30,37 @@ proc printTree(items: seq[Music], indent = "") =
     else:
       echo indent, item
 
-proc readMusic(path: string): seq[Music] =
+proc readMusic(path: string): ParsedSource =
   ## Parses a file and prints the warnings.
-  let parsed = parse(readFile(path))
-  for warning in parsed.warnings:
+  result = parse(readFile(path))
+  for warning in result.warnings:
     stderr.writeLine path, ":", warning
-  result = parsed.music
+
+proc convert(path: string) =
+  ## Writes a MusicXML file for each score, or none at all if there is an error.
+  let source = readMusic(path)
+  for warning in source.warnings:
+    if warning.command.changesMusic:
+      failAt(
+        warning.line, warning.col, "\\" & warning.command & " is not supported yet"
+      )
+  var documents: seq[string]
+  for i, score in scores(source.music):
+    try:
+      documents.add toMusicXml(score)
+    except ExportError as e:
+      raise newException(ExportError, "score " & $(i + 1) & ", " & e.msg)
+  if documents.len == 0:
+    raise newException(ExportError, "there is no music to convert")
+  for i, document in documents:
+    let suffix =
+      if i == 0:
+        ""
+      else:
+        "-" & $i
+    let name = path.splitFile.name & suffix & ".musicxml"
+    writeFile(name, document)
+    echo name
 
 proc main() =
   var path = ""
@@ -67,14 +95,13 @@ proc main() =
     if tokens:
       printTokens(path)
     elif tree:
-      printTree(readMusic(path))
+      printTree(readMusic(path).music)
     else:
-      discard readMusic(path)
-      quit(
-        "lilypad: exporting to MusicXML is not implemented yet, use --tree to see the music"
-      )
+      convert(path)
   except SourceError as e:
     quit(path & ":" & e.msg)
+  except ExportError as e:
+    quit(path & ": " & e.msg)
   except IOError as e:
     quit("lilypad: " & e.msg)
 

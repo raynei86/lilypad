@@ -1,4 +1,4 @@
-import std/[os, osproc, strutils, tempfiles]
+import std/[algorithm, os, osproc, strutils, tempfiles]
 import unittest2
 
 const Project = currentSourcePath.parentDir.parentDir
@@ -19,8 +19,18 @@ let build = execCmdEx(
 )
 doAssert build.exitCode == 0, build.output
 
+let current = dir / "current"
+createDir(current)
+
 proc run(args: varargs[string]): tuple[output: string, exitCode: int] =
-  execCmdEx(quoteShellCommand(@[binary] & @args))
+  execCmdEx(quoteShellCommand(@[binary] & @args), workingDir = current)
+
+proc written(): seq[string] =
+  ## The names of the files that were written since the last call. Removes them.
+  for file in walkDir(current):
+    result.add file.path.extractFilename
+    removeFile(file.path)
+  result.sort()
 
 proc score(source: string): string =
   result = dir / "score.ly"
@@ -84,6 +94,42 @@ suite "lilypad --tree":
     check exitCode == 1
     check "Usage: lilypad" in output
 
+suite "lilypad":
+  test "writes MusicXML to the current directory and prints the name":
+    check run(score("{ c'4 }")) == ("score.musicxml\n", 0)
+    check "<step>C</step>" in readFile(current / "score.musicxml")
+    check written() == @["score.musicxml"]
+
+  test "writes a file for each score":
+    check run(score("{ c'4 } \\book { { d'4 } { e'4 } }")) ==
+      ("score.musicxml\nscore-1.musicxml\nscore-2.musicxml\n", 0)
+    check "<step>C</step>" in readFile(current / "score.musicxml")
+    check "<step>E</step>" in readFile(current / "score-2.musicxml")
+    check written() == @["score-1.musicxml", "score-2.musicxml", "score.musicxml"]
+
+  test "prints warnings about what it leaves out":
+    let path = score("{ \\stemUp c'4 }")
+    check run(path) ==
+      (path & ":1:3: warning: skipped unknown command \\stemUp\nscore.musicxml\n", 0)
+    check written() == @["score.musicxml"]
+
+  test "stops at a command that changes the notes":
+    let path = score("{ c'4 }\n{ \\stemUp \\tuplet 3/2 { c'8 d' e' } }")
+    let (output, exitCode) = run(path)
+    check exitCode == 1
+    check output.endsWith("\n" & path & ":2:11: \\tuplet is not supported yet\n")
+    check written().len == 0
+
+  test "writes nothing if one of the scores cannot be converted":
+    let path = score("{ c'4 } { d'1 e'4*2/3 }")
+    check run(path) ==
+      (path & ": score 2, bar 2: the length 4*2/3 is not supported yet\n", 1)
+    check written().len == 0
+
+  test "says so if there is no music":
+    let path = score("\\header { }")
+    check run(path) == (path & ": there is no music to convert\n", 1)
+
 suite "lilypad arguments":
   test "--help prints the usage to stdout":
     let (output, exitCode) =
@@ -103,14 +149,5 @@ suite "lilypad arguments":
     let (output, exitCode) = run("--nope", "a.ly")
     check exitCode == 1
     check "--nope" in output
-
-  test "converting prints warnings, then says that exporting is not possible yet":
-    let path = score("{ \\stemUp c4 }")
-    let (output, exitCode) = run(path)
-    check exitCode == 1
-    check output.startsWith(
-      path & ":1:3: warning: skipped unknown command \\stemUp\nlilypad: "
-    )
-    check "not implemented" in output
 
 removeDir(dir)
