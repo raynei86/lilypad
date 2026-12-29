@@ -1,0 +1,94 @@
+import std/[sequtils, strutils]
+import unittest2
+import lilypad/[music, parser, voice]
+
+proc voices(source: string): seq[string] =
+  scores(parse(source).music).mapIt(it.join(" "))
+
+# The pitches here are those that LilyPond 2.27.6 comes up with.
+
+suite "octaves":
+  test "outside of a block that says otherwise, they are as written":
+    check voices("{ c'4 { g, } c''' }") == @["c'4 g,4 c'''4"]
+
+  test "in \\relative, each note is as close as possible to the one before":
+    check voices("\\relative c' { f4 b f ces fis }") == @["f'4 b'4 f'4 ces'4 fis'4"]
+    check voices("\\relative c' { c4 g' c, a, }") == @["c'4 g'4 c'4 a,4"]
+
+  test "without a reference pitch, the first note is as written":
+    check voices("\\relative { c'4 g }") == @["c'4 g4"]
+    check voices("\\relative { b4 }") == @["b4"]
+
+  test "the notes of a chord follow each other, and the next note follows the first":
+    check voices("\\relative c' { <c g' c>4 <e a,> c' }") ==
+      @["<c' g' c''>4 <e' a>4 c''4"]
+
+  test "a rest with a pitch counts, others do not":
+    check voices("\\relative c' { c4 a'\\rest c }") == @["c'4 a'4\\rest c''4"]
+    check voices("\\relative c' { c4 r a' }") == @["c'4 r4 a'4"]
+
+  test "\\fixed adds the octave of its reference pitch":
+    check voices("\\fixed c'' { c4 g b, }") == @["c''4 g''4 b'4"]
+    check voices("\\fixed g' { c4 g b, }") == @["c'4 g'4 b4"]
+    check voices("\\absolute { c'4 }") == @["c'4"]
+
+  test "a block inside \\relative does not matter to the notes after it":
+    check voices("\\relative c' { c4 \\relative c''' { g4 } e }") == @["c'4 g''4 e'4"]
+    check voices("\\relative c' { c4 \\absolute { g''4 } e }") == @["c'4 g''4 e'4"]
+    check voices("\\relative c' { c4 \\fixed c'' { g4 } e }") == @["c'4 g''4 e'4"]
+
+  test "braces inside \\relative change nothing":
+    check voices("\\relative c' { c4 { g' } c }") == @["c'4 g'4 c''4"]
+
+  test "a variable depends on where it is used":
+    check voices("mel = { c4 } \\relative c' { g'4 \\mel \\mel }") == @["g'4 c''4 c''4"]
+
+suite "bare durations":
+  test "they repeat the note or chord before":
+    check voices("\\relative c' { c'4 8 g'4 8 }") == @["c''4 c''8 g''4 g''8"]
+    check voices("{ <c' e'>4 8 }") == @["<c' e'>4 <c' e'>8"]
+
+  test "rests in between do not matter":
+    check voices("{ c'4 R2. 8 d' }") == @["c'4 R2. c'8 d'8"]
+    check voices("{ c'4 e'\\rest 8 d' }") == @["c'4 e'4\\rest c'8 d'8"]
+
+  test "the note may be outside of the block":
+    check voices("mel = { 8 d' } { e'4 \\mel }") == @["e'4 e'8 d'8"]
+    check voices("{ e'4 \\relative c'' { 8 c } }") == @["e'4 e'8 c''8"]
+    check voices("{ c'4 { e' } 8 }") == @["c'4 e'4 e'8"]
+
+  test "there has to be a note":
+    expect ExportError:
+      discard voices("{ r4. 4 c' }")
+    # LilyPond crashes on this one
+    expect ExportError:
+      discard voices("{ c'4 <> 8 8 }")
+
+suite "scores":
+  test "each piece outside of a block is a score":
+    check voices("{ c4 } \\score { { d } } \\new Staff { e }") == @["c4", "d4", "e4"]
+
+  test "so is each piece in a book":
+    check voices("\\book { { c4 } \\bookpart { \\score { { d } } { e } } }") ==
+      @["c4", "d4", "e4"]
+
+  test "a book cannot be inside of other music":
+    expect ExportError:
+      discard voices("{ c4 \\book { { d } } }")
+
+  test "a score does not go on with the note of the one before":
+    expect ExportError:
+      discard voices("{ c4 } { 8 }")
+
+  test "a score without notes and rests is left out":
+    check voices("{ } { c4 } { \\key d \\major }") == @["c4"]
+    check voices("{ R1 }") == @["R1"]
+
+suite "everything else":
+  test "ties, keys, times, pickups and clefs stay where they are":
+    check voices(
+      "\\relative { \\clef bass \\key d \\major \\time 3/4 \\partial 4 c4 ~ c }"
+    ) == @["\\clef \"bass\" \\key d \\major \\time 3/4 \\partial 4 c4 ~ c4"]
+
+  test "what takes no time and holds no notes is left out":
+    check voices("{ c4 <> s1*0 \\skip 1*0 s1 }") == @["c4 s1"]
