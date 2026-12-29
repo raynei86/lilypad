@@ -25,9 +25,20 @@ func resolve(octaves: var Octaves, pitch: Pitch): Pitch =
       dec result.octave
     elif steps < -3:
       inc result.octave
+    result.octave = pitch.octaveCheck.get(result.octave)
     octaves.previous = some result
   else:
     result.octave += octaves.shift
+  result.octaveCheck = none int
+
+func correct(octaves: var Octaves, check: Pitch) =
+  ## Moves the note before by as many octaves as an `\octaveCheck` is off.
+  if octaves.previous.isSome:
+    var previous = octaves.previous.get
+    var found = octaves
+    previous.octave +=
+      check.octave - found.resolve(Pitch(step: check.step, alter: check.alter)).octave
+    octaves.previous = some previous
 
 func add(
     score: var seq[Music], items: seq[Music], octaves: var Octaves, last: var seq[Pitch]
@@ -61,6 +72,8 @@ func add(
         score.add music
     of mkKey, mkTime, mkPartial, mkClef:
       score.add item
+    of mkOctaveCheck:
+      octaves.correct(item.check)
     of mkSequence:
       score.add(item.items, octaves, last)
     of mkRelative:

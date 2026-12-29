@@ -496,7 +496,7 @@ suite "marks on notes":
       ]
 
   test "a note can have several cautionary accidentals":
-    check parsed("{ cis!?4 d'!!8 e??= }") == "{ cis4 d'8 e8 }"
+    check parsed("{ cis!?4 d'!!8 e??= }") == "{ cis4 d'8 e=8 }"
     check "1:6: warning: skipped cautionary accidental (3 times)" in
       warnings("{ cis!?4 d'!!8 e??= }")
 
@@ -505,10 +505,13 @@ suite "marks on notes":
     check warnings("{ d8^cresc e'_dim }") ==
       @["1:5: warning: skipped articulation, fingering or text (2 times)"]
 
-  test "octave checks are skipped with a warning":
-    check parsed("{ c'4 e'='4 f'!=''8 g= }") == "{ c'4 e'4 f'8 g8 }"
-    check "1:9: warning: skipped octave check (3 times)" in
-      warnings("{ c'4 e'='4 f'!=''8 g= }")
+  test "octave checks are kept":
+    check parsed("{ c'4 e'='4 f'!=,8 g= }") == "{ c'4 e'='4 f'=,8 g=8 }"
+    check parsed("{ c'4 \\octaveCheck c' }") == "{ c'4 \\octaveCheck c' }"
+    check warnings("{ c'4 e'='4 \\octaveCheck e' }").len == 0
+
+  test "\\octaveCheck needs a pitch":
+    checkFails("{ \\octaveCheck 4 }", 1, 16, "unexpected integer")
 
   test "the second pitch of a trill is not a note":
     let source = "{ \\pitchedTrill c'2 \\startTrillSpan es' d'4 \\startTrillSpan e' }"

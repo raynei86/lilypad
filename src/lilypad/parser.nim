@@ -156,6 +156,11 @@ proc atNote(parser: Parser): bool =
     (parser.token.text in Rests or parser.token.text == ChordRepetition)
   )
 
+proc parseOctave(parser: var Parser): int =
+  while parser.token.kind in {tkQuote, tkComma}:
+    result += (if parser.token.kind == tkQuote: 1 else: -1)
+    parser.advance()
+
 proc parsePitch(parser: var Parser): Pitch =
   if parser.token.kind != tkWord:
     parser.failUnexpected()
@@ -164,18 +169,14 @@ proc parsePitch(parser: var Parser): Pitch =
     parser.fail("unknown note name " & escape(parser.token.text))
   result = found.get
   parser.advance()
-  while parser.token.kind in {tkQuote, tkComma}:
-    result.octave += (if parser.token.kind == tkQuote: 1 else: -1)
-    parser.advance()
+  result.octave = parser.parseOctave()
   if parser.token.kind in {tkBang, tkQuestion}:
     parser.warnSkipped(parser.token, "cautionary accidental")
     while parser.token.kind in {tkBang, tkQuestion}:
       parser.advance()
   if parser.token.kind == tkEquals: # as in `c'='`
-    parser.warnSkipped(parser.token, "octave check")
     parser.advance()
-    while parser.token.kind in {tkQuote, tkComma}:
-      parser.advance()
+    result.octaveCheck = some parser.parseOctave()
 
 proc parseNote(parser: var Parser): Music =
   let start = parser.token
@@ -525,6 +526,8 @@ proc parseCommand(parser: var Parser, items: var seq[Music]) =
     )
   of "partial":
     items.add Music(kind: mkPartial, partial: parser.parseLength())
+  of "octaveCheck":
+    items.add Music(kind: mkOctaveCheck, check: parser.parsePitch())
   of "rest":
     if items.len == 0 or items[^1].kind != mkNote or items[^1].note.pitches.len > 1:
       failAt(command.line, command.col, "\\rest has to follow a note")

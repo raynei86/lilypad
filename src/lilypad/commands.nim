@@ -42,7 +42,7 @@ const
     "tempo": @[argText, argMetronome],
     "inversion modalInversion modalTranspose transpose": @[argPitch, argPitch, argMusic],
     "autoChange": @[argPitch, argMusic],
-    "octaveCheck resetRelativeOctave transposition": @[argPitch],
+    "resetRelativeOctave transposition": @[argPitch],
     "cueDuring": @[argText, argValue, argMusic],
     "cueDuringWithClef": @[argText, argValue, argText, argMusic],
     "quoteDuring": @[argText, argMusic],

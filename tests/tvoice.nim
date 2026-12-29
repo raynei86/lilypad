@@ -37,6 +37,28 @@ suite "octaves":
     check voices("\\relative c' { c4 \\absolute { g''4 } e }") == @["c'4 g''4 e'4"]
     check voices("\\relative c' { c4 \\fixed c'' { g4 } e }") == @["c'4 g''4 e'4"]
 
+  test "in \\relative, a failed octave check corrects the note and those after it":
+    check voices("\\relative c' { c4 g'='' c, d }") == @["c'4 g''4 c''4 d''4"]
+    check voices("\\relative c' { c4 g'=' c, }") == @["c'4 g'4 c'4"]
+    check voices("\\relative c' { <c e g'=''>4 c }") == @["<c' e' g''>4 c'4"]
+    check voices("\\relative c' { <c='' e g>4 c }") == @["<c'' e'' g''>4 c''4"]
+    check voices("\\relative c' { c4 a'=''\\rest c }") == @["c'4 a''4\\rest c'''4"]
+
+  test "outside of \\relative, an octave check changes nothing":
+    check voices("{ g'=''4 c' \\octaveCheck c'' g' }") == @["g'4 c'4 g'4"]
+    check voices("\\fixed c' { g=''4 c }") == @["g'4 c'4"]
+
+  test "\\octaveCheck corrects the notes after it":
+    check voices("\\relative c' { c4 \\octaveCheck c'' g' }") == @["c'4 g''4"]
+    check voices("\\relative c' { c4 \\octaveCheck b, g' }") == @["c'4 g4"]
+    check voices("\\relative c' { c4 { \\octaveCheck c'' } g' }") == @["c'4 g''4"]
+    check voices("\\relative c' { c4 \\relative c' { \\octaveCheck c''' c } d }") ==
+      @["c'4 c'''4 d'4"]
+
+  test "an octave check that passes changes nothing":
+    check voices("\\relative c' { c4 g' \\octaveCheck g' a }") == @["c'4 g'4 a'4"]
+    check voices("\\relative c' { c4 \\octaveCheck b g' }") == @["c'4 g'4"]
+
   test "braces inside \\relative change nothing":
     check voices("\\relative c' { c4 { g' } c }") == @["c'4 g'4 c''4"]
 

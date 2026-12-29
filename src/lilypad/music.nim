@@ -20,6 +20,8 @@ type
     step*: Step
     alter*: int ## In semitones: 1 for a sharp, -1 for a flat.
     octave*: int ## Octave marks: 1 for each `'`, -1 for each `,`.
+    octaveCheck*: Option[int]
+      ## In `c='`, the octave that the note should end up in. Matters only in `\relative`.
 
   Duration* = object
     log*: int
@@ -62,6 +64,7 @@ type
     mkTime
     mkPartial
     mkClef
+    mkOctaveCheck
     mkSequence
     mkRelative
     mkFixed
@@ -83,6 +86,8 @@ type
       partial*: Duration ## What is left of the current bar, usually for a pickup.
     of mkClef:
       clef*: string
+    of mkOctaveCheck:
+      check*: Pitch ## In `\octaveCheck c'`, what a note without marks should be here.
     of mkSequence, mkRelative, mkFixed, mkBook:
       # a fixed block without a reference is `\absolute`
       reference*: Option[Pitch] ## The `c''` in `\relative c'' { }`.
@@ -94,9 +99,13 @@ const
 
 func `$`*(pitch: Pitch): string =
   ## The pitch in LilyPond's default note names.
+  func marks(octave: int): string =
+    (if octave < 0: "," else: "'").repeat(abs(octave))
+
   let accidental = if pitch.alter < 0: "es" else: "is"
-  let mark = if pitch.octave < 0: "," else: "'"
-  $pitch.step & accidental.repeat(abs(pitch.alter)) & mark.repeat(abs(pitch.octave))
+  result = $pitch.step & accidental.repeat(abs(pitch.alter)) & marks(pitch.octave)
+  if pitch.octaveCheck.isSome:
+    result.add "=" & marks(pitch.octaveCheck.get)
 
 func `$`*(duration: Duration): string =
   result =
@@ -150,6 +159,8 @@ func `$`*(music: Music): string =
     result = "\\partial " & $music.partial
   of mkClef:
     result = "\\clef \"" & music.clef & "\""
+  of mkOctaveCheck:
+    result = "\\octaveCheck " & $music.check
   of Blocks:
     result = music.blockPrefix & "{ "
     for item in music.items:

@@ -337,8 +337,8 @@ proc toMusicXml*(score: seq[Music]): string =
       writer.setTime(item.time)
     of mkClef:
       writer.setClef(item.clef)
-    of mkEmptyChord, Blocks:
-      raiseAssert "a score has no blocks and no empty chords"
+    of mkEmptyChord, mkOctaveCheck, Blocks:
+      raiseAssert "`scores` leaves these out"
 
   let parts = element("score-part", element("part-name")).withAttributes({"id": "P1"})
   let document = element("score-partwise", element("part-list", parts), writer.part)
