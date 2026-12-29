@@ -540,6 +540,10 @@ proc parseCommand(parser: var Parser, items: var seq[Music]) =
     parser.skipMarkup()
   of "version":
     parser.skipArguments(command)
+  of "book", "bookpart":
+    if parser.token.kind != tkOpenBrace:
+      parser.failUnexpected()
+    items.add Music(kind: mkBook, items: parser.parseSequence().items)
   of "score":
     discard
   # the braces after it hold the music

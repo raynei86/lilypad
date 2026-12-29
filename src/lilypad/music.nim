@@ -65,6 +65,7 @@ type
     mkSequence
     mkRelative
     mkFixed
+    mkBook
 
   Music* = object
     case kind*: MusicKind
@@ -82,13 +83,13 @@ type
       partial*: Duration ## What is left of the current bar, usually for a pickup.
     of mkClef:
       clef*: string
-    of mkSequence, mkRelative, mkFixed:
+    of mkSequence, mkRelative, mkFixed, mkBook:
       # a fixed block without a reference is `\absolute`
       reference*: Option[Pitch] ## The `c''` in `\relative c'' { }`.
-      items*: seq[Music]
+      items*: seq[Music] ## In a book, each of these is a score of its own.
 
 const
-  Blocks* = {mkSequence, mkRelative, mkFixed}
+  Blocks* = {mkSequence, mkRelative, mkFixed, mkBook}
   LongNotes* = ["\\breve", "\\longa", "\\maxima"] ## For the logarithms -1, -2 and -3.
 
 func `$`*(pitch: Pitch): string =
@@ -116,6 +117,8 @@ func blockPrefix*(music: Music): string =
     result = "\\relative "
   of mkFixed:
     result = if music.reference.isSome: "\\fixed " else: "\\absolute "
+  of mkBook:
+    result = "\\book "
   else:
     result = ""
   if music.kind in Blocks and music.reference.isSome:

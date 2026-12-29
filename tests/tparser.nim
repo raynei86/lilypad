@@ -322,6 +322,17 @@ suite "score and contexts":
   test "a score block is looked through":
     check parsed("\\score { { c4 } }") == "{ { c4 } }"
 
+  test "a book holds its scores apart":
+    let scores = "\\score { { c4 } } \\score { { d4 } }"
+    check parsed("\\book { \\paper { } " & scores & " }") ==
+      "\\book { { { c4 } } { { d4 } } }"
+    check parsed("\\book { \\bookpart { " & scores & " } }") ==
+      "\\book { \\book { { { c4 } } { { d4 } } } }"
+    check warnings("\\book { " & scores & " }").len == 0
+
+  test "a book needs a block":
+    checkFails("\\book c4", 1, 7, "unexpected word")
+
   test "a context is looked through":
     check parsed("\\new Staff { c4 }") == "{ c4 }"
     check parsed("\\new Voice = \"solo\" \\relative c' { c4 }") == "\\relative c' { c4 }"
