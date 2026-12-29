@@ -543,6 +543,14 @@ proc parseCommand(parser: var Parser, items: var seq[Music]) =
     if parser.savedLanguages.len == 0:
       failAt(command.line, command.col, "there is no language to restore")
     parser.language = parser.savedLanguages.pop
+  of "set":
+    parser.skipKey() # its last word is the property, as in `Timing.measureLength`
+    let setting = "\\set " & parser.last.text
+    if parser.last.text in BarProperties:
+      parser.warnSkipped(command, setting, setting)
+    else:
+      parser.warnSkipped(command, "unknown command \\set")
+    parser.skipArguments(command)
   of "markup", "markuplist":
     parser.skipMarkup()
   of "version":

@@ -113,6 +113,9 @@ const
       "removeWithTag repeat replaceWithTag slashedGrace void"
   )
 
+  # Properties that change the barlines when they are set.
+  BarProperties* = ["measureLength", "measurePosition", "timing"]
+
   Arguments = block:
     var table: Table[string, seq[Argument]]
     for (names, arguments) in ArgumentTable:

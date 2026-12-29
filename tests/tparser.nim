@@ -9,6 +9,11 @@ proc warnings(source: string): seq[string] =
   for warning in parse(source).warnings:
     result.add $warning
 
+proc unsupported(source: string): seq[string] =
+  for warning in parse(source).warnings:
+    if warning.unsupported != "":
+      result.add warning.unsupported
+
 template checkFails(source: string, atLine, atCol: int, message: string) =
   try:
     discard parse(source)
@@ -378,6 +383,18 @@ suite "unknown commands":
   test "its warning says if the notes are wrong without it":
     let warnings = parse("{ \\tuplet 3/2 { c8 d e( } \\break }").warnings
     check warnings.mapIt(it.unsupported) == @["\\tuplet", "", ""]
+
+  test "so do settings that change the bars":
+    check unsupported("{ \\set Timing.measureLength = #3/4 c4 }") ==
+      @["\\set measureLength"]
+    check unsupported("{ \\set Score.measurePosition = #(ly:make-moment -1/4) c4 }") ==
+      @["\\set measurePosition"]
+    check unsupported("{ \\set Staff.fontSize = #1 \\set Timing.timing = ##f c4 }") ==
+      @["\\set timing"]
+    check unsupported(
+      "{ \\set Staff.fontSize = #1 \\set Timing.beatStructure = 2,1 c4 }"
+    ).len == 0
+    check parsed("{ \\set Timing.measureLength = #3/4 c4 }") == "{ c4 }"
 
   test "some change the notes or bars":
     for command in [
