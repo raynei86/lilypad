@@ -9,7 +9,7 @@ bin = @["lilypad"]
 
 # Dependencies
 
-requires "nim >= 2.2.10"
+requires "nim >= 2.2.16"
 requires "unittest2 >= 0.3.1"
 taskRequires "lint", "lint == 1.3.6"
 
