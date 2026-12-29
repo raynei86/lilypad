@@ -85,6 +85,8 @@ func add(
       score.add(item.items, inner, last)
     of mkBook:
       raise newException(ExportError, "a \\book cannot be inside of other music")
+    of mkRepeat, mkUnfold, mkAlternative, mkVolta:
+      raise newException(ExportError, item.blockPrefix & "is not supported yet")
 
 func scores*(music: seq[Music]): seq[seq[Music]] =
   ## The scores in a file. Those without notes and rests are left out.

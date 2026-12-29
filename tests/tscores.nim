@@ -88,9 +88,7 @@ suite "converting whole scores with one voice":
       check scores(music).mapIt(it.toMusicXml.count("<measure ")) == bars
 
   # Once these commands are supported, move the scores to the list above.
-  for (name, command) in [
-    ("Arban_first", "transpose"), ("CavalliniNo3", "repeat"), ("bwv1013", "repeat")
-  ]:
+  for (name, command) in [("Arban_first", "transpose")]:
     test name & " needs \\" & command:
       let warnings = parse(readFile(Scores / name & ".ly")).warnings
       check warnings.mapIt(it.unsupported).filterIt(it != "") == @["\\" & command]

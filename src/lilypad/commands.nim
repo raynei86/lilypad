@@ -32,8 +32,8 @@ const
     "tuplet": @[argNumber, argNumber, argMusic],
     "shiftDurations": @[argNumber, argNumber, argMusic],
     "* % after afterGrace bendStartLevel dropNote featherDurations harmonicByFret " &
-      "harmonicByRatio incipit invertChords magnifyMusic raiseNote scaleDurations times voices " &
-      "volta": @[argNumber, argMusic],
+      "harmonicByRatio incipit invertChords magnifyMusic raiseNote scaleDurations times voices":
+      @[argNumber, argMusic],
     "phrasingSlurDashPattern slurDashPattern tieDashPattern": @[argNumber, argNumber],
     "= barNumberCheck bendAfter codaMark magnifyStaff musicLength ottava segnoMark":
       @[argNumber],
@@ -47,7 +47,7 @@ const
     "cueDuringWithClef": @[argText, argValue, argText, argMusic],
     "quoteDuring": @[argText, argMusic],
     "transposedCueDuring": @[argText, argValue, argPitch, argMusic],
-    "acciaccatura alternative appoggiatura articulate compressMMRests crossStaff grace once " &
+    "acciaccatura appoggiatura articulate compressMMRests crossStaff grace once " &
       "retrograde single slashedGrace temporary undo unfolded unfoldRepeats":
       @[argMusic],
   }
@@ -110,7 +110,7 @@ const
       "scaleDurations senzaMisura setMeasureLengthFromHere shiftDurations timeAbbrev times tuplet " &
       "acciaccatura addQuote afterGrace appendToTag applyMusic appoggiatura chordmode " &
       "drummode drums grace incipit include keepWithTag musicMap parallelMusic pushToTag " &
-      "removeWithTag repeat replaceWithTag slashedGrace void"
+      "removeWithTag replaceWithTag slashedGrace unfolded void"
   )
 
   # Properties that change the barlines when they are set.

@@ -45,6 +45,11 @@ const
     "norsk.ly", "persian.ly", "portugues.ly", "português.ly", "suomi.ly", "svenska.ly",
     "turkish-makam.ly", "vlaams.ly",
   ]
+  # The first token of a mark on a note, such as `(`, `-.` or `^"text"`.
+  Marks = {
+    tkOpenParen, tkCloseParen, tkOpenBracket, tkCloseBracket, tkColon, tkDash, tkCaret,
+    tkUnderscore,
+  }
   Shorthands = {tkDot, tkDash, tkCloseAngle, tkCaret, tkPlus, tkUnderscore, tkBang}
 
 func `$`*(warning: Warning): string =
@@ -429,6 +434,10 @@ proc parseMusic(parser: var Parser, after: string): seq[Music] =
     parser.parseItem(result)
     goesOn =
       result.len == 0 and not (start.kind == tkCommand and start.text in OtherModes)
+  # What follows a single note belongs to it, and not to the command before it.
+  while parser.token.kind in Marks + {tkTilde} or
+      (parser.token.kind == tkCommand and parser.token.text == "rest"):
+    parser.parseItem(result)
 
 proc parseChord(parser: var Parser): Music =
   ## Reads a chord such as `<c e g>4`.
@@ -468,17 +477,21 @@ proc parseSequence(parser: var Parser): Music =
     parser.parseItem(result.items)
   parser.advance()
 
+proc parseItems(parser: var Parser, command: string): seq[Music] =
+  ## Reads the music of a command, without the braces around it.
+  let music = parser.parseMusic("\\" & command)
+  result =
+    if music.len == 1 and music[0].kind == mkSequence:
+      music[0].items
+    else:
+      music
+
 proc parseBlock(parser: var Parser, kind: MusicKind, command: string): Music =
   ## Reads the reference pitch and music of a command such as `\relative`.
   result = Music(kind: kind)
   if command == "fixed" or (command == "relative" and parser.atPitch):
     result.reference = some parser.parsePitch()
-  let music = parser.parseMusic("\\" & command)
-  result.items =
-    if music.len == 1 and music[0].kind == mkSequence:
-      music[0].items
-    else:
-      music
+  result.items = parser.parseItems(command)
 
 proc parseLength(parser: var Parser): Duration =
   ## Reads a duration that has to be there and that later notes do not repeat.
@@ -498,11 +511,31 @@ proc parseContext(parser: var Parser, command: string): seq[Music] =
     parser.advance()
   result = parser.parseMusic("\\" & command)
 
-proc parseRepeat(parser: var Parser): seq[Music] =
-  ## Reads the music of a `\repeat` together with its `\alternative`, which stands outside of it.
-  result = parser.parseMusic("\\repeat")
-  if parser.token.kind == tkCommand and parser.token.text == "alternative":
-    result = @[Music(kind: mkSequence, items: result & parser.parseMusic("\\repeat"))]
+proc parseRepeat(parser: var Parser, command: Token): seq[Music] =
+  ## Reads a `\repeat` together with its `\alternative`, which may also stand outside of it.
+  if parser.token.kind notin {tkWord, tkString}:
+    parser.failUnexpected()
+  let kind = parser.token.text
+  if kind in ["volta", "unfold"]:
+    parser.advance()
+    var music = Music(kind: if kind == "volta": mkRepeat else: mkUnfold)
+    music.count = parser.parseNumber()
+    music.items = parser.parseItems("repeat")
+    if parser.token.kind == tkCommand and parser.token.text == "alternative":
+      parser.parseItem(music.items)
+    result = @[music]
+  else:
+    let name = "\\repeat " & kind
+    parser.warnSkipped(command, name, name)
+    parser.skipArguments(command)
+
+proc parseVolta(parser: var Parser): Music =
+  ## Reads the numbers and the music of a `\volta`.
+  result = Music(kind: mkVolta, passes: @[parser.parseNumber()])
+  while parser.token.kind == tkComma:
+    parser.advance()
+    result.passes.add parser.parseNumber()
+  result.items = parser.parseItems("volta")
 
 proc parseCommand(parser: var Parser, items: var seq[Music]) =
   let command = parser.token
@@ -518,6 +551,12 @@ proc parseCommand(parser: var Parser, items: var seq[Music]) =
     items.add parser.parseBlock(mkRelative, command.text)
   of "absolute", "fixed":
     items.add parser.parseBlock(mkFixed, command.text)
+  of "repeat":
+    items.add parser.parseRepeat(command)
+  of "alternative":
+    items.add parser.parseBlock(mkAlternative, command.text)
+  of "volta":
+    items.add parser.parseVolta()
   of "skip":
     items.add Music(
       kind: mkRest, rest: Rest(kind: rkSkip, duration: parser.parseLength())
@@ -594,8 +633,6 @@ proc parseCommand(parser: var Parser, items: var seq[Music]) =
         discard parser.parseNote()
       elif parser.token.kind == tkOpenAngle:
         discard parser.parseChord()
-    elif command.text == "repeat":
-      items.add parser.parseRepeat()
     elif command.text in OtherModes and parser.token.kind == tkOpenBrace:
       if parser.skipBlock().anyIt(it.kind == tkInt):
         parser.durationLost = true
@@ -631,8 +668,7 @@ proc parseItem(parser: var Parser, items: var seq[Music]) =
       parser.advance()
     of tkBar:
       parser.advance()
-    of tkOpenParen, tkCloseParen, tkOpenBracket, tkCloseBracket, tkColon, tkDash,
-        tkCaret, tkUnderscore:
+    of Marks:
       let mark = parser.token
       parser.advance()
       parser.skipMark(mark)

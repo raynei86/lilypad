@@ -93,7 +93,7 @@ suite "chords":
 
   test "a chord can stand wherever a note can":
     check parsed("mel = <c e>4\n{ \\mel }") == "{ <c e>4 }"
-    check parsed("{ \\repeat unfold 4 <c e>8 }") == "{ <c e>8 }"
+    check parsed("{ \\repeat unfold 4 <c e>8 }") == "{ \\repeat unfold 4 { <c e>8 } }"
     check parsed("\\relative <c' e>4") == "\\relative { <c' e>4 }"
 
   test "a chord without pitches takes no time, but its duration carries over":
@@ -110,7 +110,7 @@ suite "chords":
 
   test "a chord without pitches can be the music of a command":
     check parsed("{ \\fixed c'' <> d4 }") == "{ \\fixed c'' { <> } d4 }"
-    check parsed("{ \\repeat unfold 2 <>4 }") == "{ <> }"
+    check parsed("{ \\repeat unfold 2 <>4 }") == "{ \\repeat unfold 2 { <> } }"
 
   test "marks on a chord are skipped with a warning":
     check parsed("{ <c e>4-.( <d f>)^\"hi\" }") == "{ <c e>4 <d f>4 }"
@@ -427,19 +427,17 @@ suite "unknown commands":
 
   test "some change the notes or bars":
     for command in [
-      "transpose", "tuplet", "repeat", "grace", "chordmode", "cadenzaOn", "include",
-      "timeAbbrev", "compoundMeter",
+      "transpose", "tuplet", "grace", "chordmode", "cadenzaOn", "include", "timeAbbrev",
+      "compoundMeter", "unfolded",
     ]:
       check command.changesMusic
     for command in ["", "stemUp", "tempo", "bar", "tag", "lyricmode"]:
       check not command.changesMusic
 
   test "music it wraps is kept":
-    check parsed("{ \\repeat volta 2 { c4 } }") == "{ { c4 } }"
-    check parsed("{ \\repeat unfold 4 c4 }") == "{ c4 }"
     check parsed("{ \\tuplet 3/2 { c8 d e } }") == "{ { c8 d8 e8 } }"
     check parsed("{ \\tuplet 3/2 8. { c8 } }") == "{ { c8 } }"
-    check parsed("{ \\volta 1,2 { c8 } }") == "{ { c8 } }"
+    check parsed("{ \\repeat percent 2 { c8 } }") == "{ { c8 } }"
 
   test "pitches that are arguments are not notes":
     check parsed("\\transpose c d' { e4 }") == "{ e4 }"
@@ -452,8 +450,7 @@ suite "unknown commands":
     checkFails("{ \\omit Stem cih4 }", 1, 14, "unknown note name \"cih\"")
 
   test "a rest after a command is kept":
-    check parsed("{ \\repeat unfold 4 r8 \\unset Staff.foo s4 \\break R1 }") ==
-      "{ r8 s4 R1 }"
+    check parsed("{ \\stemUp r8 \\unset Staff.foo s4 \\break R1 }") == "{ r8 s4 R1 }"
 
   test "a word may follow the Scheme argument":
     check parsed("{ \\shape #'((0 . 0)) Slur c4 }") == "{ c4 }"
@@ -473,12 +470,6 @@ suite "unknown commands":
       "{ \\relative c' { e4 } }"
     check parsed("mel = \\tag \"x\" { c4 }\n{ e4 \\mel }") == "{ e4 { c4 } }"
 
-  test "the endings of a repeat stay with it":
-    let music = "\\repeat volta 2 { c4 } \\alternative { { d4 } { e4 } }"
-    check parsed("mel = " & music & "\n\\mel") == "{ { c4 } { { d4 } { e4 } } }"
-    check parsed("\\relative c' " & music) ==
-      "\\relative c' { { c4 } { { d4 } { e4 } } }"
-
   test "a variable without music counts as unknown":
     let source = "mark = \\fermata\n\\relative { c4 \\mark }"
     check parsed(source) == "\\relative { c4 }"
@@ -490,6 +481,44 @@ suite "unknown commands":
   test "a file to include is not followed":
     check warnings("\\include \"articulate.ly\" { c4 }") ==
       @["1:1: warning: skipped unknown command \\include"]
+
+suite "repeats":
+  test "a repeat keeps its type, its count and its music":
+    check parsed("{ \\repeat volta 2 { c4 d } }") == "{ \\repeat volta 2 { c4 d4 } }"
+    check parsed("{ \\repeat \"unfold\" 4 c8 d }") == "{ \\repeat unfold 4 { c8 } d8 }"
+
+  test "the endings belong to it, inside or outside of its braces":
+    let expected = "\\repeat volta 2 { c4 \\alternative { { d4 } { e4 } } }"
+    check parsed("\\repeat volta 2 { c4 } \\alternative { { d4 } { e4 } }") == expected
+    check parsed("\\repeat volta 2 { c4 \\alternative { { d4 } { e4 } } }") == expected
+    check parsed("mel = \\repeat volta 2 c4 \\alternative { { d4 } { e4 } }\n\\mel") ==
+      expected
+
+  test "the endings can be single notes or a variable":
+    check parsed("\\repeat unfold 2 c4 \\alternative { d e }") ==
+      "\\repeat unfold 2 { c4 \\alternative { d4 e4 } }"
+    check parsed("ends = { { d4 } { e4 } }\n\\repeat unfold 2 c4 \\alternative \\ends") ==
+      "\\repeat unfold 2 { c4 \\alternative { { d4 } { e4 } } }"
+
+  test "marks after a single note belong to that note":
+    check parsed("{ \\repeat unfold 2 c4-. ~ c }") == "{ \\repeat unfold 2 { c4 ~ } c4 }"
+    check parsed("{ \\repeat unfold 2 c4\\rest c }") ==
+      "{ \\repeat unfold 2 { c4\\rest } c4 }"
+    checkFails("{ \\repeat unfold 2 { c4 } ~ c }", 1, 27, "a tie has to follow a note")
+
+  test "\\volta says when an ending is played":
+    let music = "\\alternative { \\volta 1,3 { d4 } \\volta 2 { e4 } }"
+    check parsed("\\repeat volta 3 { c4 " & music & " }") ==
+      "\\repeat volta 3 { c4 " & music & " }"
+    checkFails("{ \\volta { c4 } }", 1, 10, "unexpected {")
+
+  test "they need no warning":
+    check warnings("\\repeat volta 2 c4 \\alternative { \\volta 1 d4 \\volta 2 e4 }").len ==
+      0
+
+  test "other types of repeats are not supported":
+    for kind in ["percent", "tremolo", "segno"]:
+      check unsupported("{ \\repeat " & kind & " 4 { c16 } }") == @["\\repeat " & kind]
 
 suite "marks on notes":
   test "slurs and beams are skipped with a warning":

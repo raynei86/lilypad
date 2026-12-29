@@ -69,6 +69,10 @@ type
     mkRelative
     mkFixed
     mkBook
+    mkRepeat ## With repeat signs, from `\repeat volta`.
+    mkUnfold
+    mkAlternative
+    mkVolta
 
   Music* = object
     case kind*: MusicKind
@@ -88,13 +92,20 @@ type
       clef*: string
     of mkOctaveCheck:
       check*: Pitch ## In `\octaveCheck c'`, what a note without marks should be here.
-    of mkSequence, mkRelative, mkFixed, mkBook:
+    of mkSequence, mkRelative, mkFixed, mkBook, mkRepeat, mkUnfold, mkAlternative,
+        mkVolta:
       # a fixed block without a reference is `\absolute`
       reference*: Option[Pitch] ## The `c''` in `\relative c'' { }`.
-      items*: seq[Music] ## In a book, each of these is a score of its own.
+      count*: int ## How often a repeat is played.
+      passes*: seq[int] ## The times that `\volta 1,3` is for.
+      items*: seq[Music]
+        ## In a book, each of these is a score of its own, and in an `\alternative` an ending.
+        ## A repeat has its `\alternative` in here too.
 
 const
-  Blocks* = {mkSequence, mkRelative, mkFixed, mkBook}
+  Blocks* = {
+    mkSequence, mkRelative, mkFixed, mkBook, mkRepeat, mkUnfold, mkAlternative, mkVolta
+  }
   LongNotes* = ["\\breve", "\\longa", "\\maxima"] ## For the logarithms -1, -2 and -3.
 
 func `$`*(pitch: Pitch): string =
@@ -128,6 +139,14 @@ func blockPrefix*(music: Music): string =
     result = if music.reference.isSome: "\\fixed " else: "\\absolute "
   of mkBook:
     result = "\\book "
+  of mkRepeat:
+    result = "\\repeat volta " & $music.count & " "
+  of mkUnfold:
+    result = "\\repeat unfold " & $music.count & " "
+  of mkAlternative:
+    result = "\\alternative "
+  of mkVolta:
+    result = "\\volta " & music.passes.join(",") & " "
   else:
     result = ""
   if music.kind in Blocks and music.reference.isSome:
