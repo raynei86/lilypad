@@ -31,8 +31,8 @@ Run `nimble format` and `nimble lint` before every commit. CI checks both.
 - If `nimble lint` can't find the `lint` package, run `nimble refresh`. The project's own rules are in
   `linter.nim`.
 
-Code has to work with Nim 2.2.10. CI runs the tests with 2.2.16 and 2.4.4. Nimble may use a newer
-version than the `nim` on your `PATH`.
+Code has to work with Nim 2.2.16. CI runs the tests with that version and with 2.4.4. Nimble may use a
+newer version than the `nim` on your `PATH`.
 
 ## Layout
 

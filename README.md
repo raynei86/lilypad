@@ -6,7 +6,7 @@ It can't convert anything yet. So far it can read files with a single voice, inc
 
 ## Installation
 
-You need [Nim](https://nim-lang.org/install.html) 2.2.10 or later.
+You need [Nim](https://nim-lang.org/install.html) 2.2.16 or later.
 
 ```sh
 nimble install https://github.com/raynei86/lilypad
