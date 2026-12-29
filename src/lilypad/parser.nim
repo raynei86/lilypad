@@ -516,8 +516,11 @@ proc parseCommand(parser: var Parser, items: var seq[Music]) =
   of "rest":
     if items.len == 0 or items[^1].kind != mkNote or items[^1].note.pitches.len > 1:
       failAt(command.line, command.col, "\\rest has to follow a note")
-    let duration = items[^1].note.duration
-    items[^1] = Music(kind: mkRest, rest: Rest(kind: rkRest, duration: duration))
+    let note = items[^1].note
+    var rest = Rest(kind: rkRest, duration: note.duration)
+    if note.pitches.len > 0:
+      rest.pitch = some note.pitches[0]
+    items[^1] = Music(kind: mkRest, rest: rest)
   of "new", "context":
     items.add parser.parseContext(command.text)
   of "language":

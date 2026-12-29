@@ -44,6 +44,8 @@ type
   Rest* = object
     kind*: RestKind
     duration*: Duration
+    pitch*: Option[Pitch]
+      ## Where a rest such as `b'4\rest` stands. Counts for the next octave in `\relative`.
 
   Key* = object
     tonic*: Pitch
@@ -129,7 +131,11 @@ func `$`*(music: Music): string =
   of mkEmptyChord:
     result = "<>"
   of mkRest:
-    result = $music.rest.kind & $music.rest.duration
+    result =
+      if music.rest.pitch.isSome:
+        $music.rest.pitch.get & $music.rest.duration & "\\rest"
+      else:
+        $music.rest.kind & $music.rest.duration
   of mkKey:
     result = "\\key " & $music.key.tonic & " \\" & music.key.mode
   of mkTime:

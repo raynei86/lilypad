@@ -154,8 +154,9 @@ suite "rests":
   test "a skip takes up time but does not change the next duration":
     check parsed("{ c8 \\skip 2 d \\skip 2*8 e }") == "{ c8 \\skip 2 d8 \\skip 2*8 e8 }"
 
-  test "a note with \\rest is a rest":
-    check parsed("{ b4\\rest c }") == "{ r4 c4 }"
+  test "a note with \\rest is a rest that keeps its pitch":
+    # LilyPond counts it when it works out the next octave in \relative.
+    check parsed("{ b'4\\rest c }") == "{ b'4\\rest c4 }"
     check warnings("{ b4\\rest c }").len == 0
 
   test "\\rest needs a note":
