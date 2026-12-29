@@ -46,6 +46,7 @@ type
     ending: string ## The numbers of the current ending, or empty.
     hasEndings: bool ## Whether the current repeat had an ending already.
     startsInPickup: bool ## Whether its endings begin in the pickup at the start.
+    endingNumber: int ## The number of the bar before the current ending.
     endingRest, endingFullBar: int
       ## The `rest` and `fullBar` that all of them begin with.
 
@@ -349,10 +350,11 @@ proc startEnding(writer: var Writer, numbers: seq[int]) =
     writer.fail("a time signature in any ending but the last is not supported yet")
   elif writer.startsInPickup:
     # The pickup comes again, and after it the bar that the ending before did not complete.
-    if writer.goesOn and writer.number > 0:
+    if writer.goesOn and writer.number > writer.endingNumber:
       dec writer.number
     writer.goesOn = true
   writer.rest = writer.endingRest
+  writer.endingNumber = writer.number
   if numbers.len > 0:
     writer.ending = numbers.join(", ")
     writer.barline = barline("left", writer.bracket("start"))

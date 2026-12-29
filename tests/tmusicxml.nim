@@ -526,6 +526,14 @@ suite "repeats":
         "(0): C4/quarter", "(X1): [1 D4/quarter~", "1: ~D4/quarter 1] :|",
         "(X2): [2 E4/quarter 2]", "1: F4/whole",
       ]
+    # The second one does not even get to a bar, so it takes back none.
+    check measures(
+      "{ \\partial 2 \\repeat volta 3 c'4 \\alternative { { d'4 a'1 } e'8 g'4 } f'1 }"
+    ) ==
+      @[
+        "(0): C4/quarter", "(X1): [1 D4/quarter", "1: A4/whole 1] :|x3",
+        "(X2): [2 E4/eighth 2] :|x3", "(X3): [3 G4/quarter 3]", "2: F4/whole",
+      ]
 
   test "\\partial before the endings is only for the first":
     check measures(
