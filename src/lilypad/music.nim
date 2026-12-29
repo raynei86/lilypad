@@ -111,7 +111,8 @@ type
     of mkRepeatEnd:
       times*: int ## How often the music before it is played.
     of mkEndingStart:
-      numbers*: seq[int] ## What stands in its bracket.
+      numbers*: seq[int]
+        ## What stands in its bracket. Empty if it has no notes, and then no bracket either.
 
 const
   Blocks* = {

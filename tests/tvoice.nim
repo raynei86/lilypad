@@ -168,7 +168,7 @@ suite "repeat signs":
 
   test "an ending without notes has no bracket":
     check voices("{ \\repeat volta 2 c'1 \\alternative { d' { } } e' }") ==
-      @["|: c'1 [1 d'1 :| e'1"]
+      @["|: c'1 [1 d'1 :| [ e'1"]
     check voices("{ \\repeat volta 2 c'1 \\alternative { { } d' } e' }") ==
       @["|: c'1 :| [2 d'1 ] e'1"]
 

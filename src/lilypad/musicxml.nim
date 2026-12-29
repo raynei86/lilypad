@@ -346,8 +346,9 @@ proc startEnding(writer: var Writer, numbers: seq[int]) =
   elif writer.fullBar != writer.endingFullBar:
     writer.fail("a time signature in any ending but the last is not supported yet")
   writer.rest = writer.endingRest
-  writer.ending = numbers.join(", ")
-  writer.barline = barline("left", writer.bracket("start"))
+  if numbers.len > 0:
+    writer.ending = numbers.join(", ")
+    writer.barline = barline("left", writer.bracket("start"))
 
 proc endEnding(writer: var Writer) =
   ## Ends the last ending, whose bracket stays open.

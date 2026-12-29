@@ -493,6 +493,16 @@ suite "repeats":
         "2: F4/whole",
       ]
 
+  test "after an ending without notes, the music goes on where the endings began":
+    check measures("{ \\repeat volta 2 { c'1 } \\alternative { d'2 { } } e'1 f'1 }") ==
+      @["1: C4/whole", "2: [1 D4/half 1] :|", "(X1): E4/whole", "3: F4/whole"]
+    check measures("{ \\repeat volta 2 { c'2. } \\alternative { d'4 { } } e'1 }") ==
+      @["1: C4/half.", "(X1): [1 D4/quarter 1] :|", "2: E4/quarter~", "3: ~E4/half."]
+    checkFails(
+      "{ \\repeat volta 2 c'1 \\alternative { { \\time 3/4 d'2. } { } } e'2. }",
+      "bar 3: a time signature in any ending but the last is not supported yet",
+    )
+
   test "\\partial before the endings is only for the first":
     check measures(
       "{ \\repeat volta 2 { c'1 \\partial 4 } \\alternative { d'4 e'4 } f'1 }"

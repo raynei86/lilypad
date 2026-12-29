@@ -98,7 +98,7 @@ func addWithSigns(
   elif first > 0:
     score.add Music(kind: mkRepeatEnd, times: min(early.len + 1, count))
 
-  for ending in endings[first ..^ 1]:
+  for i, ending in endings[first ..^ 1]:
     if ending.music.takesTime:
       score.add Music(kind: mkEndingStart, numbers: ending.passes)
       score.add ending.music
@@ -109,6 +109,9 @@ func addWithSigns(
           Music(kind: mkRepeatEnd, times: count)
       )
     else:
+      # What follows the last ending still begins where all endings do.
+      if first + i == endings.high:
+        score.add Music(kind: mkEndingStart)
       score.add ending.music
 
 func add(
