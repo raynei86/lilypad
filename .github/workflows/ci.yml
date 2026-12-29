@@ -14,10 +14,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: arnetheduck/nph-action@v1
-        with:
-          version: 0.7.0 # the same as in lilypad.nimble
-          suggest: false
+      # nph-action would try to comment on pull requests, even with `suggest: false`.
+      - name: Check with nph
+        env:
+          NPH: https://github.com/arnetheduck/nph/releases/download/v0.7.0/nph-linux_x64.tar.gz
+        run: |
+          curl -fsSL "$NPH" | tar xz -C "$RUNNER_TEMP"
+          "$RUNNER_TEMP/nph" --diff .
+          "$RUNNER_TEMP/nph" --check .
 
   lint:
     name: Lint
