@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  format:
+    name: Format
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: arnetheduck/nph-action@v1
+        with:
+          version: 0.7.0 # the same as in lilypad.nimble
+          suggest: false
+
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jiro4989/setup-nim-action@v2
+        with:
+          nim-version: 2.4.4
+      - run: nimble --useSystemNim lint
+
+  test:
+    name: Test with Nim ${{ matrix.nim }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        nim: [2.2.16, 2.4.4]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jiro4989/setup-nim-action@v2
+        with:
+          nim-version: ${{ matrix.nim }}
+      # Without --useSystemNim, nimble may download a newer Nim and test with that.
+      - run: nimble --useSystemNim test
