@@ -49,4 +49,8 @@ This project is heavily AI assisted.
 
 ## License
 
-GPL-3.0-only. The scores in `tests/scores` are in the public domain.
+GPL-3.0-only, with two exceptions:
+
+- The scores in `tests/scores` are in the public domain.
+- The MusicXML schema in `docs` is published by the W3C Music Notation Community Group under the
+  [Final Specification Agreement](https://www.w3.org/community/about/agreements/final/).

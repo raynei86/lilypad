@@ -61,6 +61,8 @@ newer version than the `nim` on your `PATH`.
 - `tests/tscores.nim`: runs all of it over the real scores in `tests/scores`
 - `tests/compare.nim`: compares the export with LilyPond, using `log.ily` to see what LilyPond does
   and `randommusic.nim` to make up scores
+- `docs/musicxml.xsd`: the official MusicXML 4.0 schema, to look up what an element means and in
+  which order its children go. Don't edit it.
 
 ## Rules
 
