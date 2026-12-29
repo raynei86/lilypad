@@ -546,6 +546,21 @@ suite "repeats":
       "the Scheme expression \"#\\'()\" is not supported here",
     )
 
+  test "\\unfoldRepeats writes out all repeats inside of it":
+    check parsed("\\unfoldRepeats { \\repeat volta 2 { c4 \\repeat volta 3 d } }") ==
+      "{ \\repeat unfold 2 { c4 \\repeat unfold 3 { d4 } } }"
+    check parsed("mel = \\repeat volta 2 c4\n{ \\unfoldRepeats \\mel \\mel }") ==
+      "{ \\repeat unfold 2 { c4 } \\repeat volta 2 { c4 } }"
+    check warnings("\\unfoldRepeats { c4 }").len == 0
+
+  test "\\unfoldRepeats can be for some types of repeats only":
+    for types in ["volta", "tremolo,volta", "#'volta", "#'(volta tremolo)"]:
+      check parsed("\\unfoldRepeats " & types & " \\repeat volta 2 c4") ==
+        "\\repeat unfold 2 { c4 }"
+    for types in ["tremolo", "percent,tremolo", "#'(tremolo)"]:
+      check parsed("\\unfoldRepeats " & types & " \\repeat volta 2 c4") ==
+        "\\repeat volta 2 { c4 }"
+
   test "other types of repeats are not supported":
     for kind in ["percent", "tremolo", "segno"]:
       check unsupported("{ \\repeat " & kind & " 4 { c16 } }") == @["\\repeat " & kind]

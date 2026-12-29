@@ -563,6 +563,28 @@ proc parseVolta(parser: var Parser): Music =
     result.passes.add parser.parseNumber()
   result.items = parser.parseItems("volta")
 
+func unfolded(items: seq[Music]): seq[Music] =
+  ## The same music with all repeats written out.
+  for item in items:
+    var music = item
+    if item.kind == mkRepeat:
+      music = Music(kind: mkUnfold, count: item.count, items: item.items)
+    if music.kind in Blocks:
+      music.items = music.items.unfolded
+    result.add music
+
+proc parseUnfolded(parser: var Parser): seq[Music] =
+  ## Reads what follows `\unfoldRepeats`. That may begin with the types of repeats that it is for,
+  ## as in `\unfoldRepeats volta,tremolo { }`.
+  var types = ""
+  while parser.token.kind in {tkComma, tkDot} or parser.atScheme or
+      (parser.token.kind == tkWord and not parser.atNote):
+    types.add parser.token.text
+    parser.advance()
+  result = parser.parseMusic("\\unfoldRepeats")
+  if types == "" or "volta" in types:
+    result = result.unfolded
+
 proc parseCommand(parser: var Parser, items: var seq[Music]) =
   let command = parser.token
   parser.advance()
@@ -579,6 +601,8 @@ proc parseCommand(parser: var Parser, items: var seq[Music]) =
     items.add parser.parseBlock(mkFixed, command.text)
   of "repeat":
     items.add parser.parseRepeat(command)
+  of "unfoldRepeats":
+    items.add parser.parseUnfolded()
   of "alternative":
     items.add parser.parseBlock(mkAlternative, command.text)
   of "volta":

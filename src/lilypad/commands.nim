@@ -48,8 +48,7 @@ const
     "quoteDuring": @[argText, argMusic],
     "transposedCueDuring": @[argText, argValue, argPitch, argMusic],
     "acciaccatura appoggiatura articulate compressMMRests crossStaff grace once " &
-      "retrograde single slashedGrace temporary undo unfolded unfoldRepeats":
-      @[argMusic],
+      "retrograde single slashedGrace temporary undo unfolded": @[argMusic],
   }
 
   # How many values, such as numbers, and how many texts the markup commands take.
