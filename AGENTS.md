@@ -93,6 +93,10 @@ newer version than the `nim` on your `PATH`.
   repeat inside of a measure. The second one is implicit, with a number such as `X1`.
 - In LilyPond, all endings of a repeat begin at the same place in the bar, whatever the length of
   the one before.
+- An ending without notes has no bracket. In the flat list, `[` without a number stands for one at
+  the end, because the music after it goes on where the endings began.
+- If the endings begin in the pickup at the start of a score, the pickup counts as a bar in none of
+  them. Two bars can then have the same number, as in LilyPond.
 - The music has no line numbers, so errors in the export name the score and bar instead.
 - A chord is a note with several pitches. An empty one, `<>`, is an item of its own, so that a tie
   after it doesn't end up on the note before. The parser stops at `q` and at ties inside a chord
