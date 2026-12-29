@@ -1,7 +1,7 @@
 # Working on lilypad
 
 A Nim command-line tool to turn LilyPond files into MusicXML. The lexer is done. The parser and the
-MusicXML output support a single voice, including chords.
+MusicXML output support a single voice, including chords and repeats.
 
 ## Commands
 
@@ -44,7 +44,8 @@ newer version than the `nim` on your `PATH`.
   change the notes
 - `src/lilypad/music.nim`: the types for that music, which the export uses too
 - `src/lilypad/notenames.nim`: note names in Dutch, English and German
-- `src/lilypad/voice.nim`: music to scores, as flat lists of notes with their real pitches
+- `src/lilypad/voice.nim`: music to scores, as flat lists of notes with their real pitches, and with
+  repeats written out or marked by signs
 - `src/lilypad/musicxml.nim`: a score to MusicXML, divided into bars
 - `tests/tlexer.nim`, `tests/tparser.nim`, `tests/tvoice.nim`, `tests/tmusicxml.nim`,
   `tests/tcli.nim`: tests for each part
@@ -75,6 +76,12 @@ newer version than the `nim` on your `PATH`.
   while `--tree` only warns about them.
 - The export counts lengths in 1024th notes. Tuplets will need a number that can be divided by 3, 5
   and so on.
+- In the flat list of a score, repeat signs and endings are items of their own. Tests show them as
+  `|: c'1 [1 d'1 :| [2 e'1 ]`.
+- A repeat sign within a bar splits it into two measures, because MuseScore ignores the end of a
+  repeat inside of a measure. The second one is implicit, with a number such as `X1`.
+- In LilyPond, all endings of a repeat begin at the same place in the bar, whatever the length of
+  the one before.
 - The music has no line numbers, so errors in the export name the score and bar instead.
 - A chord is a note with several pitches. An empty one, `<>`, is an item of its own, so that a tie
   after it doesn't end up on the note before. The parser stops at `q` and at ties inside a chord

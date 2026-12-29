@@ -3,12 +3,14 @@
 A command-line tool to turn LilyPond files into MusicXML.
 
 So far it converts scores with a single voice: notes, chords, rests, ties, keys, time signatures,
-clefs and pickups. It leaves out everything else, such as slurs, dynamics, lyrics and titles, and
+clefs, pickups and repeats. `\repeat volta` becomes repeat signs with endings, and `\repeat unfold`
+is written out. It leaves out everything else, such as slurs, dynamics, lyrics and titles, and
 prints a warning for most of it.
 
 It stops at simultaneous music (`<< >>`) and at commands that would change the notes, such as
-`\transpose`, `\tuplet`, `\repeat` and `\grace`. It also stops if a score includes another file or
-uses its own Scheme functions, because there may be notes in them. None of that is supported yet.
+`\transpose`, `\tuplet`, `\repeat percent` and `\grace`. It also stops if a score includes another
+file or uses its own Scheme functions, because there may be notes in them. None of that is supported
+yet.
 
 ## Usage
 
