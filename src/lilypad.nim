@@ -13,7 +13,8 @@ proc printTokens(path: string) =
   var lexer = initLexer(readFile(path))
   var token = lexer.next()
   while token.kind != tkEof:
-    echo token.line, ":", token.col, "\t", token.kind, "\t", token.text.replace("\n", "\\n")
+    echo token.line,
+      ":", token.col, "\t", token.kind, "\t", token.text.replace("\n", "\\n")
     token = lexer.next()
 
 proc printTree(items: seq[Music], indent = "") =
@@ -69,7 +70,9 @@ proc main() =
       printTree(readMusic(path))
     else:
       discard readMusic(path)
-      quit("lilypad: exporting to MusicXML is not implemented yet, use --tree to see the music")
+      quit(
+        "lilypad: exporting to MusicXML is not implemented yet, use --tree to see the music"
+      )
   except SourceError as e:
     quit(path & ":" & e.msg)
   except IOError as e:

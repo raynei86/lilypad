@@ -5,8 +5,18 @@ const Project = currentSourcePath.parentDir.parentDir
 
 let dir = createTempDir("lilypad", "")
 let binary = dir / "lilypad".addFileExt(ExeExt)
-let build = execCmdEx(quoteShellCommand([getCurrentCompilerExe(), "c", "--hints:off",
-  "--nimcache:" & dir / "nimcache", "-o:" & binary, Project / "src" / "lilypad.nim"]))
+let build = execCmdEx(
+  quoteShellCommand(
+    [
+      getCurrentCompilerExe(),
+      "c",
+      "--hints:off",
+      "--nimcache:" & dir / "nimcache",
+      "-o:" & binary,
+      Project / "src" / "lilypad.nim",
+    ]
+  )
+)
 doAssert build.exitCode == 0, build.output
 
 proc run(args: varargs[string]): tuple[output: string, exitCode: int] =
@@ -41,7 +51,10 @@ suite "lilypad --tokens":
 
 suite "lilypad --tree":
   test "prints the music with one element per line":
-    check run("--tree", score("mel = \\relative c' { \\key d \\minor c4 { d } }\n\\mel")) == ("""
+    check run(
+      "--tree", score("mel = \\relative c' { \\key d \\minor c4 { d } }\n\\mel")
+    ) == (
+      """
 \relative c' {
   \key d \minor
   c4
@@ -49,18 +62,22 @@ suite "lilypad --tree":
     d4
   }
 }
-""", 0)
+""", 0,
+    )
 
   test "prints warnings to stderr":
     let path = score("{ \\stemUp c4 }")
-    check run("--tree", path).output.startsWith(path &
-      ":1:3: warning: skipped unknown command \\stemUp\n")
-    let (output, _) = execCmdEx(quoteShellCommand([binary, "--tree", path]), options = {})
+    check run("--tree", path).output.startsWith(
+      path & ":1:3: warning: skipped unknown command \\stemUp\n"
+    )
+    let (output, _) =
+      execCmdEx(quoteShellCommand([binary, "--tree", path]), options = {})
     check output == "{\n  c4\n}\n"
 
   test "stops at simultaneous music and names the place":
     let path = score("{ << c4 e4 >> }")
-    check run("--tree", path) == (path & ":1:3: simultaneous music is not supported yet\n", 1)
+    check run("--tree", path) ==
+      (path & ":1:3: simultaneous music is not supported yet\n", 1)
 
   test "cannot be combined with --tokens":
     let (output, exitCode) = run("--tree", "--tokens", score("c"))
@@ -69,7 +86,8 @@ suite "lilypad --tree":
 
 suite "lilypad arguments":
   test "--help prints the usage to stdout":
-    let (output, exitCode) = execCmdEx(quoteShellCommand([binary, "--help"]), options = {})
+    let (output, exitCode) =
+      execCmdEx(quoteShellCommand([binary, "--help"]), options = {})
     check exitCode == 0
     check output.startsWith("Usage: lilypad")
 
@@ -90,7 +108,9 @@ suite "lilypad arguments":
     let path = score("{ \\stemUp c4 }")
     let (output, exitCode) = run(path)
     check exitCode == 1
-    check output.startsWith(path & ":1:3: warning: skipped unknown command \\stemUp\nlilypad: ")
+    check output.startsWith(
+      path & ":1:3: warning: skipped unknown command \\stemUp\nlilypad: "
+    )
     check "not implemented" in output
 
 removeDir(dir)

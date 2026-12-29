@@ -5,17 +5,17 @@
 
 import std/[strutils, tables]
 
-type
-  Argument* = enum
-    argNumber ## A number or duration, or a list of them: `-1`, `#1`, `4.`, `2/3`, `8*3` or `1,2`.
-    argText ## A string, word, markup or Scheme expression.
-    argValue ## Any text or number.
-    argKey ## A name such as `color`, `Staff.Stem` or `#'color`.
-    argName ## A key that may go on in Scheme, as in `Stem #'length`.
-    argAssigned ## An equals sign with a value.
-    argMetronome ## `4 = 60`
-    argPitch
-    argMusic ## Not skipped. Listed because the command is not complete without it.
+type Argument* = enum
+  argNumber
+    ## A number or duration, or a list of them: `-1`, `#1`, `4.`, `2/3`, `8*3` or `1,2`.
+  argText ## A string, word, markup or Scheme expression.
+  argValue ## Any text or number.
+  argKey ## A name such as `color`, `Staff.Stem` or `#'color`.
+  argName ## A key that may go on in Scheme, as in `Stem #'length`.
+  argAssigned ## An equals sign with a value.
+  argMetronome ## `4 = 60`
+  argPitch
+  argMusic ## Not skipped. Listed because the command is not complete without it.
 
 const
   ArgumentTable = {
@@ -48,7 +48,9 @@ const
     "quoteDuring": @[argText, argMusic],
     "transposedCueDuring": @[argText, argValue, argPitch, argMusic],
     "acciaccatura alternative appoggiatura articulate compressMMRests crossStaff grace once " &
-      "retrograde single slashedGrace temporary undo unfolded unfoldRepeats": @[argMusic]}
+      "retrograde single slashedGrace temporary undo unfolded unfoldRepeats":
+      @[argMusic],
+  }
 
   # How many values, such as numbers, and how many texts the markup commands take.
   MarkupTable = {
@@ -63,10 +65,8 @@ const
       "normal-weight normalsize number oval overlay overtie parenthesize right-align " &
       "right-column rounded-box sans serif small smallCaps smaller sub super teeny tie tiny " &
       "transparent typewriter underline undertie upright vcenter volta-number whiteout " &
-      "with-true-dimensions wordwrap wordwrap-lines":
-      (0, 1),
-    "auto-footnote combine footnote fraction with-dimensions-from with-outline":
-      (0, 2),
+      "with-true-dimensions wordwrap wordwrap-lines": (0, 1),
+    "auto-footnote combine footnote fraction with-dimensions-from with-outline": (0, 2),
     "abs-hspace abs-vspace accidental backslashed-digit bar-line char compound-meter " &
       "draw-dashed-line draw-dotted-line draw-line fret-diagram fret-diagram-terse " &
       "fret-diagram-verbose fromproperty harp-pedal hspace justify-field justify-string " &
@@ -78,33 +78,28 @@ const
       "keep-with-tag lower magnify on-the-fly override override-lines pad-around pad-markup " &
       "pad-x pad-x-left pad-x-right page-link raise remove-with-tag replace rotate scale table " &
       "tag translate translate-scaled unless with-color with-link with-string-transformer " &
-      "with-true-dimension with-url":
-      (1, 1),
-    "append-to-tag page-ref push-to-tag replace-with-tag with-dimension-from":
-      (1, 2),
-    "customTabClef note path qr-code rest-by-number woodwind-diagram":
-      (2, 0),
-    "general-align pad-to-box with-dimension with-dimensions":
-      (2, 1),
-    "put-adjacent":
-      (2, 2),
-    "fill-with-pattern":
-      (2, 3),
+      "with-true-dimension with-url": (1, 1),
+    "append-to-tag page-ref push-to-tag replace-with-tag with-dimension-from": (1, 2),
+    "customTabClef note path qr-code rest-by-number woodwind-diagram": (2, 0),
+    "general-align pad-to-box with-dimension with-dimensions": (2, 1),
+    "put-adjacent": (2, 2),
+    "fill-with-pattern": (2, 3),
     "arrow-head beam draw-circle draw-squiggle-line epsfile filled-box image note-by-number":
       (3, 0),
-    "pattern":
-      (3, 1),
-    "align-on-other":
-      (3, 2)}
+    "pattern": (3, 1),
+    "align-on-other": (3, 2),
+  }
 
   # Commands whose block says nothing about the notes.
   Settings* = ["header", "layout", "midi", "paper", "with"]
   # Commands that do the same as `<< >>`.
-  Simultaneous* = ["partCombine", "partCombineDown", "partCombineUp", "partcombine",
-    "simultaneous"]
+  Simultaneous* =
+    ["partCombine", "partCombineDown", "partCombineUp", "partcombine", "simultaneous"]
   # Commands whose block is not written as notes.
-  OtherModes* = ["addlyrics", "chordmode", "chords", "drummode", "drums", "figuremode", "figures",
-    "lyricmode", "lyrics", "lyricsto"]
+  OtherModes* = [
+    "addlyrics", "chordmode", "chords", "drummode", "drums", "figuremode", "figures",
+    "lyricmode", "lyrics", "lyricsto",
+  ]
 
   Arguments = block:
     var table: Table[string, seq[Argument]]

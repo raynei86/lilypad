@@ -22,14 +22,16 @@ type
     octave*: int ## Octave marks: 1 for each `'`, -1 for each `,`.
 
   Duration* = object
-    log*: int ## 0 for a whole note, 1 for a half, 2 for a quarter; -1 to -3 for `\breve`,
-              ## `\longa` and `\maxima`.
+    log*: int
+      ## 0 for a whole note, 1 for a half, 2 for a quarter; -1 to -3 for `\breve`,
+      ## `\longa` and `\maxima`.
     dots*: int
     factor*: Rational[int] ## What the length is multiplied by, as in `R1*4`. Usually 1.
 
   Note* = object
-    pitches*: seq[Pitch] ## Several for a chord. Empty for a bare duration, which repeats the note
-                         ## or chord before it.
+    pitches*: seq[Pitch]
+      ## Several for a chord. Empty for a bare duration, which repeats the note
+      ## or chord before it.
     duration*: Duration
     tied*: bool ## Tied to the next note.
 
@@ -51,7 +53,15 @@ type
     beats*, unit*: int ## 3 and 4 for `\time 3/4`.
 
   MusicKind* = enum
-    mkNote, mkEmptyChord, mkRest, mkKey, mkTime, mkClef, mkSequence, mkRelative, mkFixed
+    mkNote
+    mkEmptyChord
+    mkRest
+    mkKey
+    mkTime
+    mkClef
+    mkSequence
+    mkRelative
+    mkFixed
 
   Music* = object
     case kind*: MusicKind
@@ -67,7 +77,8 @@ type
       time*: TimeSignature
     of mkClef:
       clef*: string
-    of mkSequence, mkRelative, mkFixed: # a fixed block without a reference is `\absolute`
+    of mkSequence, mkRelative, mkFixed:
+      # a fixed block without a reference is `\absolute`
       reference*: Option[Pitch] ## The `c''` in `\relative c'' { }`.
       items*: seq[Music]
 
@@ -82,7 +93,11 @@ func `$`*(pitch: Pitch): string =
   $pitch.step & accidental.repeat(abs(pitch.alter)) & mark.repeat(abs(pitch.octave))
 
 func `$`*(duration: Duration): string =
-  result = if duration.log < 0: LongNotes[-duration.log - 1] else: $(1 shl duration.log)
+  result =
+    if duration.log < 0:
+      LongNotes[-duration.log - 1]
+    else:
+      $(1 shl duration.log)
   result.add ".".repeat(duration.dots)
   if duration.factor != 1 // 1:
     result.add "*" & $duration.factor.num
@@ -92,9 +107,12 @@ func `$`*(duration: Duration): string =
 func blockPrefix*(music: Music): string =
   ## What stands before the opening brace of a block.
   case music.kind
-  of mkRelative: result = "\\relative "
-  of mkFixed: result = if music.reference.isSome: "\\fixed " else: "\\absolute "
-  else: result = ""
+  of mkRelative:
+    result = "\\relative "
+  of mkFixed:
+    result = if music.reference.isSome: "\\fixed " else: "\\absolute "
+  else:
+    result = ""
   if music.kind in Blocks and music.reference.isSome:
     result.add $music.reference.get & " "
 
