@@ -120,6 +120,15 @@ suite "lilypad":
     check output.endsWith("\n" & path & ":2:11: \\tuplet is not supported yet\n")
     check written().len == 0
 
+  test "stops at another file, since the notes may be in there":
+    let path = score("\\include \"notes.ily\" { c'4 }")
+    check run(path).output.endsWith(":1:1: \\include is not supported yet\n")
+    check written().len == 0
+
+  test "a language file is not another file":
+    check run(score("\\include \"english.ly\" { cs'4 }")) == ("score.musicxml\n", 0)
+    check written() == @["score.musicxml"]
+
   test "writes nothing if one of the scores cannot be converted":
     let path = score("{ c'4 } { d'1 e'4*2/3 }")
     check run(path) ==

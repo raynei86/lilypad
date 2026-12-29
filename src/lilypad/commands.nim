@@ -109,7 +109,7 @@ const
       "cadenzaOn featherDurations measure measureRemainder polymetric premeasure " &
       "scaleDurations senzaMisura setMeasureLengthFromHere shiftDurations times tuplet " &
       "acciaccatura addQuote afterGrace appendToTag applyMusic appoggiatura chordmode " &
-      "drummode drums grace incipit keepWithTag musicMap parallelMusic pushToTag " &
+      "drummode drums grace incipit include keepWithTag musicMap parallelMusic pushToTag " &
       "removeWithTag repeat replaceWithTag slashedGrace void"
   )
 

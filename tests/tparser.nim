@@ -380,7 +380,9 @@ suite "unknown commands":
     check warnings.mapIt(it.command) == @["tuplet", ""]
 
   test "some change the notes or bars":
-    for command in ["transpose", "tuplet", "repeat", "grace", "chordmode", "cadenzaOn"]:
+    for command in [
+      "transpose", "tuplet", "repeat", "grace", "chordmode", "cadenzaOn", "include"
+    ]:
       check command.changesMusic
     for command in ["", "stemUp", "tempo", "bar", "tag", "lyricmode"]:
       check not command.changesMusic
