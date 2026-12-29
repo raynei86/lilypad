@@ -473,11 +473,11 @@ proc parseBlock(parser: var Parser, kind: MusicKind, command: string): Music =
     else:
       music
 
-proc parseSkip(parser: var Parser): Music =
+proc parseLength(parser: var Parser): Duration =
+  ## Reads a duration that has to be there and that later notes do not repeat.
   if not parser.atDuration:
     parser.failUnexpected()
-  result =
-    Music(kind: mkRest, rest: Rest(kind: rkSkip, duration: parser.readDuration()))
+  result = parser.readDuration()
 
 proc parseContext(parser: var Parser, command: string): seq[Music] =
   ## Reads what follows `\new` or `\context`, as in `\new Staff = "up" { }`.
@@ -512,7 +512,11 @@ proc parseCommand(parser: var Parser, items: var seq[Music]) =
   of "absolute", "fixed":
     items.add parser.parseBlock(mkFixed, command.text)
   of "skip":
-    items.add parser.parseSkip()
+    items.add Music(
+      kind: mkRest, rest: Rest(kind: rkSkip, duration: parser.parseLength())
+    )
+  of "partial":
+    items.add Music(kind: mkPartial, partial: parser.parseLength())
   of "rest":
     if items.len == 0 or items[^1].kind != mkNote or items[^1].note.pitches.len > 1:
       failAt(command.line, command.col, "\\rest has to follow a note")

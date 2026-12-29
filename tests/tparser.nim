@@ -203,6 +203,14 @@ suite "key, time and clef":
     checkFails("{ \\time 4 c1 }", 1, 11, "unexpected word")
     checkFails("{ \\time 4/00 c1 }", 1, 11, "zero")
 
+  test "a pickup keeps its length and does not change the next duration":
+    check parsed("{ \\partial 8*3 c4 \\partial 2 d }") ==
+      "{ \\partial 8*3 c4 \\partial 2 d4 }"
+    check warnings("{ \\partial 4 c4 }").len == 0
+
+  test "a pickup needs a length":
+    checkFails("{ \\partial c4 }", 1, 12, "unexpected word")
+
   test "a clef's name may be quoted":
     check parsed("{ \\clef treble \\clef \"bass_8\" }") ==
       "{ \\clef \"treble\" \\clef \"bass_8\" }"
@@ -341,7 +349,7 @@ suite "unknown commands":
 
   test "its arguments are skipped too":
     for command in [
-      "\\bar \"|.\"", "\\tempo \"Allegro\" 4. = 60", "\\partial 8*3", "\\ottava #1",
+      "\\bar \"|.\"", "\\tempo \"Allegro\" 4. = 60", "\\ottava #1",
       "\\override NoteHead.color = #red", "\\override Stem.length = -3.5",
       "\\override Stem #'length-fraction = #(magstep -4)",
       "\\override Stem.length =\n #3", "\\unset Staff.foo",

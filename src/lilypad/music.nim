@@ -60,6 +60,7 @@ type
     mkRest
     mkKey
     mkTime
+    mkPartial
     mkClef
     mkSequence
     mkRelative
@@ -77,6 +78,8 @@ type
       key*: Key
     of mkTime:
       time*: TimeSignature
+    of mkPartial:
+      partial*: Duration ## What is left of the current bar, usually for a pickup.
     of mkClef:
       clef*: string
     of mkSequence, mkRelative, mkFixed:
@@ -140,6 +143,8 @@ func `$`*(music: Music): string =
     result = "\\key " & $music.key.tonic & " \\" & music.key.mode
   of mkTime:
     result = "\\time " & $music.time.beats & "/" & $music.time.unit
+  of mkPartial:
+    result = "\\partial " & $music.partial
   of mkClef:
     result = "\\clef \"" & music.clef & "\""
   of Blocks:

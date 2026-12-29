@@ -35,7 +35,7 @@ const
       "harmonicByRatio incipit invertChords magnifyMusic raiseNote scaleDurations times voices " &
       "volta": @[argNumber, argMusic],
     "phrasingSlurDashPattern slurDashPattern tieDashPattern": @[argNumber, argNumber],
-    "= barNumberCheck bendAfter codaMark magnifyStaff musicLength ottava partial segnoMark":
+    "= barNumberCheck bendAfter codaMark magnifyStaff musicLength ottava segnoMark":
       @[argNumber],
     "finger mark rightHandFinger": @[argValue],
     "jump sectionLabel stanza tempoMark textEndMark textMark": @[argText],
