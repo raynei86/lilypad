@@ -375,9 +375,9 @@ suite "unknown commands":
       check parsed("{ " & command & " c4 }") == "{ c4 }"
       check warnings("{ " & command & " c4 }").len == 1
 
-  test "its warning names the command":
-    let warnings = parse("{ \\tuplet 3/2 { c8 d e( } }").warnings
-    check warnings.mapIt(it.command) == @["tuplet", ""]
+  test "its warning says if the notes are wrong without it":
+    let warnings = parse("{ \\tuplet 3/2 { c8 d e( } \\break }").warnings
+    check warnings.mapIt(it.unsupported) == @["\\tuplet", "", ""]
 
   test "some change the notes or bars":
     for command in [

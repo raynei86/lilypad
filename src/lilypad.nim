@@ -1,5 +1,5 @@
 import std/[os, parseopt, strutils]
-import lilypad/[commands, lexer, music, musicxml, parser, voice]
+import lilypad/[lexer, music, musicxml, parser, voice]
 
 const Usage = """
 Usage: lilypad [options] FILE
@@ -40,10 +40,8 @@ proc convert(path: string) =
   ## Writes a MusicXML file for each score, or none at all if there is an error.
   let source = readMusic(path)
   for warning in source.warnings:
-    if warning.command.changesMusic:
-      failAt(
-        warning.line, warning.col, "\\" & warning.command & " is not supported yet"
-      )
+    if warning.unsupported != "":
+      failAt(warning.line, warning.col, warning.unsupported & " is not supported yet")
   var documents: seq[string]
   for i, score in scores(source.music):
     try:

@@ -2,7 +2,7 @@
 
 import std/[os, sequtils, strutils]
 import unittest2
-import lilypad/[commands, lexer, music, musicxml, parser, voice]
+import lilypad/[lexer, music, musicxml, parser, voice]
 
 const Scores = currentSourcePath.parentDir / "scores"
 
@@ -93,7 +93,7 @@ suite "converting whole scores with one voice":
   ]:
     test name & " needs \\" & command:
       let warnings = parse(readFile(Scores / name & ".ly")).warnings
-      check warnings.filterIt(it.command.changesMusic).mapIt(it.command) == @[command]
+      check warnings.mapIt(it.unsupported).filterIt(it != "") == @["\\" & command]
 
 suite "parsing whole scores with several voices":
   # Once simultaneous music is supported, these should parse to the end.

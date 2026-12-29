@@ -8,7 +8,8 @@ type
   Warning* = object ## Something in the source that was skipped.
     line*, col*: int ## Where it first appears.
     message*: string
-    command*: string ## The name of the command, if that is what was skipped.
+    unsupported*: string
+      ## What the notes or bars are wrong without, such as `\tuplet`. Empty if they are right.
     count*: int ## How often it appears.
 
   ParsedSource* = object
@@ -64,12 +65,12 @@ proc failUnexpected(parser: Parser) {.noreturn.} =
   else:
     parser.fail("unexpected " & $token.kind)
 
-proc warnSkipped(parser: var Parser, token: Token, what: string) =
+proc warnSkipped(parser: var Parser, token: Token, what: string, unsupported = "") =
   let warning = Warning(
     line: token.line,
     col: token.col,
     message: "skipped " & what,
-    command: if token.kind == tkCommand: token.text else: "",
+    unsupported: unsupported,
   )
   inc parser.warnings.mgetOrPut(warning.message, warning).count
 
@@ -561,7 +562,9 @@ proc parseCommand(parser: var Parser, items: var seq[Music]) =
   elif command.text == "include" and parser.token.text in LanguageFiles:
     parser.parseLanguage()
   else:
-    parser.warnSkipped(command, "unknown command \\" & command.text)
+    let name = "\\" & command.text
+    let unsupported = if command.text.changesMusic: name else: ""
+    parser.warnSkipped(command, "unknown command " & name, unsupported)
     parser.skipArguments(command)
     if command.text == "pitchedTrill":
       parser.trillHasPitch = true
