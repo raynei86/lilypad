@@ -523,6 +523,20 @@ proc parseContext(parser: var Parser, command: string): seq[Music] =
     parser.advance()
   result = parser.parseMusic("\\" & command)
 
+proc parseNumbers(parser: var Parser): seq[int] =
+  ## Reads a number, or several that are written in Scheme, as in `#2` or `#'(1 3)`.
+  if parser.token.kind == tkScheme:
+    let text = parser.token.text
+    for word in text.strip(chars = {'#', '$', '\'', '(', ')'}).splitWhitespace:
+      if not word.allCharsInSet(Digits) or word.len > 6:
+        parser.fail("the Scheme expression " & escape(text) & " is not supported here")
+      result.add parseInt(word)
+    if result.len == 0:
+      parser.fail("the Scheme expression " & escape(text) & " is not supported here")
+    parser.advance()
+  else:
+    result.add parser.parseNumber()
+
 proc parseRepeat(parser: var Parser, command: Token): seq[Music] =
   ## Reads a `\repeat` together with its `\alternative`, which may also stand outside of it.
   if parser.token.kind notin {tkWord, tkString}:
@@ -531,7 +545,7 @@ proc parseRepeat(parser: var Parser, command: Token): seq[Music] =
   if kind in ["volta", "unfold"]:
     parser.advance()
     var music = Music(kind: if kind == "volta": mkRepeat else: mkUnfold)
-    music.count = parser.parseNumber()
+    music.count = parser.parseNumbers()[0]
     music.items = parser.parseItems("repeat")
     if parser.token.kind == tkCommand and parser.token.text == "alternative":
       parser.parseItem(music.items)
@@ -543,7 +557,7 @@ proc parseRepeat(parser: var Parser, command: Token): seq[Music] =
 
 proc parseVolta(parser: var Parser): Music =
   ## Reads the numbers and the music of a `\volta`.
-  result = Music(kind: mkVolta, passes: @[parser.parseNumber()])
+  result = Music(kind: mkVolta, passes: parser.parseNumbers())
   while parser.token.kind == tkComma:
     parser.advance()
     result.passes.add parser.parseNumber()

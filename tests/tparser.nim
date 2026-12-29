@@ -532,6 +532,20 @@ suite "repeats":
     check warnings("\\repeat volta 2 c4 \\alternative { \\volta 1 d4 \\volta 2 e4 }").len ==
       0
 
+  test "the numbers can be written in Scheme":
+    check parsed("{ \\repeat unfold #2 { c4 } }") == "{ \\repeat unfold 2 { c4 } }"
+    check parsed(
+      "\\repeat volta $3 { c4 \\alternative { \\volta #'(1 2) d4 \\volta #'(3) e4 } }"
+    ) == "\\repeat volta 3 { c4 \\alternative { \\volta 1,2 { d4 } \\volta 3 { e4 } } }"
+    checkFails(
+      "{ \\repeat unfold #(+ 1 1) { c4 } }", 1, 18,
+      "the Scheme expression \"#(+ 1 1)\" is not supported here",
+    )
+    checkFails(
+      "{ \\volta #'() { c4 } }", 1, 10,
+      "the Scheme expression \"#\\'()\" is not supported here",
+    )
+
   test "other types of repeats are not supported":
     for kind in ["percent", "tremolo", "segno"]:
       check unsupported("{ \\repeat " & kind & " 4 { c16 } }") == @["\\repeat " & kind]
