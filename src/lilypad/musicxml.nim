@@ -45,6 +45,7 @@ type
     attributes: array[Attribute, XmlNode] ## Changes to write before the next note.
     ending: string ## The numbers of the current ending, or empty.
     hasEndings: bool ## Whether the current repeat had an ending already.
+    startsInPickup: bool ## Whether its endings begin in the pickup at the start.
     endingRest, endingFullBar: int
       ## The `rest` and `fullBar` that all of them begin with.
 
@@ -343,8 +344,14 @@ proc startEnding(writer: var Writer, numbers: seq[int]) =
     writer.hasEndings = true
     writer.endingRest = writer.rest
     writer.endingFullBar = writer.fullBar
+    writer.startsInPickup = writer.goesOn and writer.number == 0
   elif writer.fullBar != writer.endingFullBar:
     writer.fail("a time signature in any ending but the last is not supported yet")
+  elif writer.startsInPickup:
+    # The pickup comes again, and after it the bar that the ending before did not complete.
+    if writer.goesOn and writer.number > 0:
+      dec writer.number
+    writer.goesOn = true
   writer.rest = writer.endingRest
   if numbers.len > 0:
     writer.ending = numbers.join(", ")

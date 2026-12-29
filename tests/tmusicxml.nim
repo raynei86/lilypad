@@ -503,6 +503,30 @@ suite "repeats":
       "bar 3: a time signature in any ending but the last is not supported yet",
     )
 
+  test "all endings can begin in the pickup, which does not count as a bar":
+    check measures(
+      "{ \\partial 2 \\repeat volta 2 { c'4 } \\alternative { d'4 e'4 } f'1 }"
+    ) ==
+      @[
+        "(0): C4/quarter", "(X1): [1 D4/quarter 1] :|", "(X2): [2 E4/quarter 2]",
+        "1: F4/whole",
+      ]
+    check measures(
+      "{ \\partial 2 \\repeat volta 2 { c'4 } \\alternative { { d'4 a'1 } e'4 } f'1 }"
+    ) ==
+      @[
+        "(0): C4/quarter", "(X1): [1 D4/quarter", "1: A4/whole 1] :|",
+        "(X2): [2 E4/quarter 2]", "2: F4/whole",
+      ]
+    # The first ending does not complete bar 1, so that number is used again.
+    check measures(
+      "{ \\partial 2 \\repeat volta 2 { c'4 } \\alternative { d'2 e'4 } f'1 }"
+    ) ==
+      @[
+        "(0): C4/quarter", "(X1): [1 D4/quarter~", "1: ~D4/quarter 1] :|",
+        "(X2): [2 E4/quarter 2]", "1: F4/whole",
+      ]
+
   test "\\partial before the endings is only for the first":
     check measures(
       "{ \\repeat volta 2 { c'1 \\partial 4 } \\alternative { d'4 e'4 } f'1 }"
