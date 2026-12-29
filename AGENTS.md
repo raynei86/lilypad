@@ -10,6 +10,7 @@ nim check src/lilypad.nim    # look for compile errors in all of src, without bu
 nimble build                 # build ./lilypad
 nimble test                  # run every tests/t*.nim
 nim c -r tests/tlexer.nim    # run one test file
+nim r tests/compare.nim      # compare the export with LilyPond, over real scores and random music
 nimble lint                  # look for unused code, inconsistent names and broken project rules
 nimble format                # format all Nim files with nph
 ./lilypad score.ly           # write score.musicxml to the current directory
@@ -24,6 +25,14 @@ instead of stopping at the first.
   `src/lilypad.nim` and the tests for that module, such as `nim check tests/tparser.nim`.
 - It succeeds despite hints and warnings, so read those too. They point out unused imports and
   variables. `--hints:off` hides the unused variables.
+
+Run the comparison after every change to how music is read or exported. It takes about ten seconds.
+CI doesn't run it, because it needs LilyPond 2.27.6.
+
+- It makes up other music each time, so it can find a bug that was there before your change. It
+  prints the score that went wrong, and a seed to get the same music again with
+  `nim r tests/compare.nim 1234`.
+- When lilypad learns something new, add it to `randommusic.nim` too.
 
 Run `nimble format` and `nimble lint` before every commit. CI checks both.
 
@@ -50,6 +59,8 @@ newer version than the `nim` on your `PATH`.
 - `tests/tlexer.nim`, `tests/tparser.nim`, `tests/tvoice.nim`, `tests/tmusicxml.nim`,
   `tests/tcli.nim`: tests for each part
 - `tests/tscores.nim`: runs all of it over the real scores in `tests/scores`
+- `tests/compare.nim`: compares the export with LilyPond, using `log.ily` to see what LilyPond does
+  and `randommusic.nim` to make up scores
 
 ## Rules
 
