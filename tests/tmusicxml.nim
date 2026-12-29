@@ -302,6 +302,14 @@ suite "ties":
   test "the same key on the piano is the same note":
     check bars("{ cis'4 ~ des' }") == @["C#14/quarter~ ~D#-14/quarter"]
 
+  test "in a chord with the same sound twice, no note is tied twice":
+    # A note prefers one with its own name, but only if no note before it has taken that.
+    check bars("{ <b aisis>4 ~ aisis }") == @["B3/quarter +A#23/quarter~ ~A#23/quarter"]
+    check bars("{ b4 ~ <aisis b> }") == @["B3/quarter~ ~A#23/quarter +B3/quarter"]
+    check bars("{ <b aisis>4 ~ ces' }") == @["B3/quarter~ +A#23/quarter ~C#-14/quarter"]
+    check bars("{ <b aisis>4 ~ <ces' b> }") ==
+      @["B3/quarter~ +A#23/quarter~ ~C#-14/quarter ~+B3/quarter"]
+
   test "a rest ends a tie, a clef or key does not":
     check bars("{ c'4 ~ r c' ~ s }") == @["C4/quarter r/quarter C4/quarter s/quarter"]
     check bars("{ c'2 ~ \\clef bass \\key d \\major c' }") == @["C4/half~ ~C4/half"]

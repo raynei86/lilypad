@@ -355,13 +355,26 @@ proc endEnding(writer: var Writer) =
   writer.ending = ""
   writer.endMeasure()
 
-func hasSound(note: Note, pitch: Pitch): bool =
-  ## Whether a note or chord contains this key of the piano.
-  func semitones(pitch: Pitch): int =
-    const Steps: array[Step, int] = [0, 2, 4, 5, 7, 9, 11]
-    12 * pitch.octave + Steps[pitch.step] + pitch.alter
+func semitones(pitch: Pitch): int =
+  const Steps: array[Step, int] = [0, 2, 4, 5, 7, 9, 11]
+  12 * pitch.octave + Steps[pitch.step] + pitch.alter
 
-  note.pitches.anyIt(it.semitones == pitch.semitones)
+func ties(note, next: Note): seq[tuple[start, stop: int]] =
+  ## Which pitches of a note or chord are tied to which of the next one. Like LilyPond, this goes
+  ## through the next pitches in order, and gives each one that has the same name or, if there is
+  ## none, the same sound. No pitch is tied twice.
+  if note.tied:
+    for stop, pitch in next.pitches:
+      var same, similar: seq[int]
+      for start, other in note.pitches:
+        if other.semitones == pitch.semitones and not result.anyIt(it.start == start):
+          if other == pitch:
+            same.add start
+          else:
+            similar.add start
+      let starts = same & similar
+      if starts.len > 0:
+        result.add (starts[0], stop)
 
 func noteAfter(score: seq[Music], index: int): Note =
   ## The next note or chord. Has no pitches if a rest or nothing follows.
@@ -390,14 +403,11 @@ proc toMusicXml*(score: seq[Music]): string =
   for i, item in score:
     case item.kind
     of mkNote:
-      let after = score.noteAfter(i)
-      var heads: seq[Head]
-      for pitch in item.note.pitches:
-        heads.add Head(
-          pitch: pitch,
-          tiedBefore: before.tied and before.hasSound(pitch),
-          tiedAfter: item.note.tied and after.hasSound(pitch),
-        )
+      var heads = item.note.pitches.mapIt(Head(pitch: it))
+      for tie in before.ties(item.note):
+        heads[tie.stop].tiedBefore = true
+      for tie in item.note.ties(score.noteAfter(i)):
+        heads[tie.start].tiedAfter = true
       writer.addNote(heads, item.note.duration)
       before = item.note
       hasNewKey = false
