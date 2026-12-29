@@ -20,12 +20,15 @@ proc countNotes(items: seq[Music]): int =
 proc parseVariable(score, name, before: string): seq[Music] =
   ## Parses a single variable, using only the part of the score above the line `before`.
   let source = readFile(Scores / score & ".ly")
-  parse(source[0..source.find("\n" & before)] & "\\" & name).music
+  parse(source[0 .. source.find("\n" & before)] & "\\" & name).music
 
 suite "lexing real scores":
-  for name in ["anna-magdalena-04", "wtk1-prelude1", "wtk1-fugue1", "Chop-28-20", "gymnopedie_1",
-      "PineappleRag", "division-violin-02", "Old100-orig", "GoodKingWenceslas", "Arban_first",
-      "AveMaria", "BistDuBeiMir", "CavalliniNo3", "bwv1013", "k560b", "bach_siciliano_bmv_1031"]:
+  for name in [
+    "anna-magdalena-04", "wtk1-prelude1", "wtk1-fugue1", "Chop-28-20", "gymnopedie_1",
+    "PineappleRag", "division-violin-02", "Old100-orig", "GoodKingWenceslas",
+    "Arban_first", "AveMaria", "BistDuBeiMir", "CavalliniNo3", "bwv1013", "k560b",
+    "bach_siciliano_bmv_1031",
+  ]:
     test name:
       let tokens = tokenize(readFile(Scores / name & ".ly"))
       # A misread string, comment or Scheme expression would swallow some of these.
@@ -44,8 +47,14 @@ suite "lexing real scores":
 # LilyPond's \displayLilyMusic shows the same numbers of notes and rests as the tests below.
 
 suite "parsing whole scores with one voice":
-  for (name, notes) in [("Arban_first", 4960), ("AveMaria", 140), ("BistDuBeiMir", 182),
-      ("CavalliniNo3", 378), ("bwv1013", 2125), ("k560b", 312)]:
+  for (name, notes) in [
+    ("Arban_first", 4960),
+    ("AveMaria", 140),
+    ("BistDuBeiMir", 182),
+    ("CavalliniNo3", 378),
+    ("bwv1013", 2125),
+    ("k560b", 312),
+  ]:
     test name:
       check parse(readFile(Scores / name & ".ly")).music.countNotes == notes
 
@@ -71,9 +80,18 @@ suite "parsing one voice from a real score":
 
 suite "parsing whole scores with several voices":
   # Once simultaneous music is supported, these should parse to the end.
-  for (name, line) in [("anna-magdalena-04", 69), ("Chop-28-20", 68), ("division-violin-02", 128),
-      ("GoodKingWenceslas", 22), ("gymnopedie_1", 218), ("Old100-orig", 133), ("PineappleRag", 41),
-      ("bach_siciliano_bmv_1031", 143), ("wtk1-fugue1", 177), ("wtk1-prelude1", 102)]:
+  for (name, line) in [
+    ("anna-magdalena-04", 69),
+    ("Chop-28-20", 68),
+    ("division-violin-02", 128),
+    ("GoodKingWenceslas", 22),
+    ("gymnopedie_1", 218),
+    ("Old100-orig", 133),
+    ("PineappleRag", 41),
+    ("bach_siciliano_bmv_1031", 143),
+    ("wtk1-fugue1", 177),
+    ("wtk1-prelude1", 102),
+  ]:
     test name & " stops at the first simultaneous music":
       try:
         discard parse(readFile(Scores / name & ".ly"))

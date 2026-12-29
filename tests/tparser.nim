@@ -112,15 +112,17 @@ suite "chords":
 
   test "marks inside a chord are skipped with a warning":
     check parsed("{ <c-1 es!-> g\\5>4 }") == "{ <c ees g>4 }"
-    check warnings("{ <c-1 es!-> g\\5>4 }") == @[
-      "1:5: warning: skipped articulation, fingering or text (2 times)",
-      "1:10: warning: skipped cautionary accidental",
-      "1:15: warning: skipped unknown command \\5"]
+    check warnings("{ <c-1 es!-> g\\5>4 }") ==
+      @[
+        "1:5: warning: skipped articulation, fingering or text (2 times)",
+        "1:10: warning: skipped cautionary accidental",
+        "1:15: warning: skipped unknown command \\5",
+      ]
 
   test "tweaks inside a chord are skipped with a warning":
     check parsed("{ <c \\tweak color #red e>4 }") == "{ <c e>4 }"
-    check warnings("{ <c \\tweak color #red e>4 }") == @[
-      "1:6: warning: skipped unknown command \\tweak"]
+    check warnings("{ <c \\tweak color #red e>4 }") ==
+      @["1:6: warning: skipped unknown command \\tweak"]
 
   test "anything else inside a chord is an error":
     checkFails("{ <c4 e>4 }", 1, 5, "a chord can only hold pitches")
@@ -141,7 +143,9 @@ suite "chords":
 
   test "repeating a chord with q stops the parser":
     checkFails("{ <c e>4 q }", 1, 10, "repeating a chord with q is not supported yet")
-    checkFails("{ <c e>4 \\omit q8 }", 1, 16, "repeating a chord with q is not supported yet")
+    checkFails(
+      "{ <c e>4 \\omit q8 }", 1, 16, "repeating a chord with q is not supported yet"
+    )
 
 suite "rests":
   test "rests, full-measure rests and spacers differ":
@@ -199,7 +203,8 @@ suite "key, time and clef":
     checkFails("{ \\time 4/00 c1 }", 1, 11, "zero")
 
   test "a clef's name may be quoted":
-    check parsed("{ \\clef treble \\clef \"bass_8\" }") == "{ \\clef \"treble\" \\clef \"bass_8\" }"
+    check parsed("{ \\clef treble \\clef \"bass_8\" }") ==
+      "{ \\clef \"treble\" \\clef \"bass_8\" }"
 
 suite "relative":
   test "octaves stay as written":
@@ -229,8 +234,9 @@ suite "absolute and fixed":
 
 suite "languages":
   test "English note names":
-    check parsed("\\language \"english\" { cs4 bf c-sharp fss bff dx e-flat ef es a-natural }") ==
-      "{ cis4 bes4 cis4 fisis4 beses4 disis4 ees4 ees4 eis4 a4 }"
+    check parsed(
+      "\\language \"english\" { cs4 bf c-sharp fss bff dx e-flat ef es a-natural }"
+    ) == "{ cis4 bes4 cis4 fisis4 beses4 disis4 ees4 ees4 eis4 a4 }"
 
   test "in German, b is flat and h is not":
     check parsed("\\language \"deutsch\" { b4 h heses his es as asas }") ==
@@ -244,7 +250,8 @@ suite "languages":
     check parsed("\\include \"english.ly\" { bf4 }") == "{ bes4 }"
 
   test "the language can change on the way":
-    check parsed("\\language \"deutsch\" { h4 } \\language \"nederlands\" { b }") == "{ b4 } { b4 }"
+    check parsed("\\language \"deutsch\" { h4 } \\language \"nederlands\" { b }") ==
+      "{ b4 } { b4 }"
 
   test "a language that is not supported is an error":
     checkFails("\\language \"italiano\" { do4 }", 1, 11, "italiano")
@@ -321,22 +328,30 @@ suite "score and contexts":
 suite "unknown commands":
   test "an unknown command is skipped with a warning":
     check parsed("{ c4 \\stemUp d }") == "{ c4 d4 }"
-    check warnings("{ c4 \\stemUp d }") == @["1:6: warning: skipped unknown command \\stemUp"]
+    check warnings("{ c4 \\stemUp d }") ==
+      @["1:6: warning: skipped unknown command \\stemUp"]
 
   test "each command is reported once, where it first appears":
-    check warnings("{ \\stemUp c4\n\\break \\stemUp d \\stemUp }") == @[
-      "1:3: warning: skipped unknown command \\stemUp (3 times)",
-      "2:1: warning: skipped unknown command \\break"]
+    check warnings("{ \\stemUp c4\n\\break \\stemUp d \\stemUp }") ==
+      @[
+        "1:3: warning: skipped unknown command \\stemUp (3 times)",
+        "2:1: warning: skipped unknown command \\break",
+      ]
 
   test "its arguments are skipped too":
-    for command in ["\\bar \"|.\"", "\\tempo \"Allegro\" 4. = 60", "\\partial 8*3",
-        "\\ottava #1", "\\override NoteHead.color = #red", "\\override Stem.length = -3.5",
-        "\\override Stem #'length-fraction = #(magstep -4)", "\\override Stem.length =\n #3",
-        "\\unset Staff.foo", "\\set Staff.midiInstrument = \"flute\"", "\\change Staff = \"up\"",
-        "\\tweak color #red", "\\change Staff = up", "\\set Staff.instrumentName = Violin",
-        "\\tempo \\markup { x } 4 = 60", "\\tempo 4 = 60-72", "\\set Timing.beatStructure = 2,1,2",
-        "\\offset positions #'(1 . 2) Beam", "\\tag #'part", "\\mark \\default", "\\mark 3",
-        "\\slurDashPattern 0.5 0.75", "\\revert Stem #'length", "\\accidentalStyle modern"]:
+    for command in [
+      "\\bar \"|.\"", "\\tempo \"Allegro\" 4. = 60", "\\partial 8*3", "\\ottava #1",
+      "\\override NoteHead.color = #red", "\\override Stem.length = -3.5",
+      "\\override Stem #'length-fraction = #(magstep -4)",
+      "\\override Stem.length =\n #3", "\\unset Staff.foo",
+      "\\set Staff.midiInstrument = \"flute\"", "\\change Staff = \"up\"",
+      "\\tweak color #red", "\\change Staff = up",
+      "\\set Staff.instrumentName = Violin", "\\tempo \\markup { x } 4 = 60",
+      "\\tempo 4 = 60-72", "\\set Timing.beatStructure = 2,1,2",
+      "\\offset positions #'(1 . 2) Beam", "\\tag #'part", "\\mark \\default",
+      "\\mark 3", "\\slurDashPattern 0.5 0.75", "\\revert Stem #'length",
+      "\\accidentalStyle modern",
+    ]:
       check parsed("{ " & command & " c4 }") == "{ c4 }"
       check warnings("{ " & command & " c4 }").len == 1
 
@@ -358,13 +373,15 @@ suite "unknown commands":
     checkFails("{ \\omit Stem cih4 }", 1, 14, "unknown note name \"cih\"")
 
   test "a rest after a command is kept":
-    check parsed("{ \\repeat unfold 4 r8 \\unset Staff.foo s4 \\break R1 }") == "{ r8 s4 R1 }"
+    check parsed("{ \\repeat unfold 4 r8 \\unset Staff.foo s4 \\break R1 }") ==
+      "{ r8 s4 R1 }"
 
   test "a word may follow the Scheme argument":
     check parsed("{ \\shape #'((0 . 0)) Slur c4 }") == "{ c4 }"
 
   test "arguments end with the line":
-    check parsed("short = \\once \\override Stem.length = #3\nmel = { c4 }\n\\mel") == "{ c4 }"
+    check parsed("short = \\once \\override Stem.length = #3\nmel = { c4 }\n\\mel") ==
+      "{ c4 }"
     check parsed("short = \\revert Stem.length\nmel = { c4 }\n\\mel") == "{ c4 }"
     check parsed("mark = \\fermata\nmel = { c4 }\n\\mel") == "{ c4 }"
     check parsed("mark = \\fermata\n\\score { { c4 } }") == "{ { c4 } }"
@@ -380,7 +397,8 @@ suite "unknown commands":
   test "the endings of a repeat stay with it":
     let music = "\\repeat volta 2 { c4 } \\alternative { { d4 } { e4 } }"
     check parsed("mel = " & music & "\n\\mel") == "{ { c4 } { { d4 } { e4 } } }"
-    check parsed("\\relative c' " & music) == "\\relative c' { { c4 } { { d4 } { e4 } } }"
+    check parsed("\\relative c' " & music) ==
+      "\\relative c' { { c4 } { { d4 } { e4 } } }"
 
   test "a variable without music counts as unknown":
     let source = "mark = \\fermata\n\\relative { c4 \\mark }"
@@ -391,24 +409,27 @@ suite "unknown commands":
     check parsed("mel = { c4 } mel = { \\mel d } \\mel") == "{ { c4 } d4 }"
 
   test "a file to include is not followed":
-    check warnings("\\include \"articulate.ly\" { c4 }") == @[
-      "1:1: warning: skipped unknown command \\include"]
+    check warnings("\\include \"articulate.ly\" { c4 }") ==
+      @["1:1: warning: skipped unknown command \\include"]
 
 suite "marks on notes":
   test "slurs and beams are skipped with a warning":
     check parsed("{ c8([ d]) e( f) }") == "{ c8 d8 e8 f8 }"
-    check warnings("{ c8([ d]) e( f) }") == @[
-      "1:5: warning: skipped slur (2 times)", "1:6: warning: skipped beam"]
+    check warnings("{ c8([ d]) e( f) }") ==
+      @["1:5: warning: skipped slur (2 times)", "1:6: warning: skipped beam"]
 
   test "articulations, fingerings and texts are skipped with a warning":
     check parsed("{ c4-. d-> e-1 f^\"hi\" g_- a-^ b-! }") == "{ c4 d4 e4 f4 g4 a4 b4 }"
-    check warnings("{ c4-. d-> e-1 f^\"hi\" }") == @[
-      "1:5: warning: skipped articulation, fingering or text (4 times)"]
+    check warnings("{ c4-. d-> e-1 f^\"hi\" }") ==
+      @["1:5: warning: skipped articulation, fingering or text (4 times)"]
 
   test "cautionary accidentals and tremolos are skipped with a warning":
     check parsed("{ cis!4 d'?8 e4:16 }") == "{ cis4 d'8 e4 }"
-    check warnings("{ cis!4 d'?8 e4:16 }") == @[
-      "1:6: warning: skipped cautionary accidental (2 times)", "1:16: warning: skipped tremolo"]
+    check warnings("{ cis!4 d'?8 e4:16 }") ==
+      @[
+        "1:6: warning: skipped cautionary accidental (2 times)",
+        "1:16: warning: skipped tremolo",
+      ]
 
   test "a note can have several cautionary accidentals":
     check parsed("{ cis!?4 d'!!8 e??= }") == "{ cis4 d'8 e8 }"
@@ -417,12 +438,13 @@ suite "marks on notes":
 
   test "a text needs no quotes if it is a single word":
     check parsed("{ d8^cresc e'_dim }") == "{ d8 e'8 }"
-    check warnings("{ d8^cresc e'_dim }") == @[
-      "1:5: warning: skipped articulation, fingering or text (2 times)"]
+    check warnings("{ d8^cresc e'_dim }") ==
+      @["1:5: warning: skipped articulation, fingering or text (2 times)"]
 
   test "octave checks are skipped with a warning":
     check parsed("{ c'4 e'='4 f'!=''8 g= }") == "{ c'4 e'4 f'8 g8 }"
-    check "1:9: warning: skipped octave check (3 times)" in warnings("{ c'4 e'='4 f'!=''8 g= }")
+    check "1:9: warning: skipped octave check (3 times)" in
+      warnings("{ c'4 e'='4 f'!=''8 g= }")
 
   test "the second pitch of a trill is not a note":
     let source = "{ \\pitchedTrill c'2 \\startTrillSpan es' d'4 \\startTrillSpan e' }"
@@ -438,28 +460,36 @@ suite "marks on notes":
 
 suite "parts without music":
   test "titles and layout are skipped without a warning":
-    for part in ["\\header { title = \"x\" { } }", "\\paper { }", "\\midi { }",
-        "\\layout { \\context { \\Score } }", "\\markup { a b { c } }", "\\markup \"x\"",
-        "\\markup \\bold \\italic \"x\""]:
+    for part in [
+      "\\header { title = \"x\" { } }", "\\paper { }", "\\midi { }",
+      "\\layout { \\context { \\Score } }", "\\markup { a b { c } }", "\\markup \"x\"",
+      "\\markup \\bold \\italic \"x\"",
+    ]:
       check parsed(part & " { c4 }") == "{ c4 }"
       check warnings(part & " { c4 }").len == 0
 
   test "markup ends after its text":
-    for markup in ["\\markup \\dynamic f", "\\markup \\bold a", "\\markup \\italic rit.",
-        "\\markup (rit.)", "\\markup \\fontsize #2 \\bold { a b }", "\\markup a",
-        "\\markup \\left-align f", "\\markup \\normal-size-super f",
-        "\\markup \\with-url #\"x\" \"y\"", "\\markup \\fraction 1 2",
-        "\\markup \\combine \"x\" { y }",
-        "\\markuplist { a b }", "\\markup \\column { a \\bold b }"]:
+    for markup in [
+      "\\markup \\dynamic f", "\\markup \\bold a", "\\markup \\italic rit.",
+      "\\markup (rit.)", "\\markup \\fontsize #2 \\bold { a b }", "\\markup a",
+      "\\markup \\left-align f", "\\markup \\normal-size-super f",
+      "\\markup \\with-url #\"x\" \"y\"", "\\markup \\fraction 1 2",
+      "\\markup \\combine \"x\" { y }", "\\markuplist { a b }",
+      "\\markup \\column { a \\bold b }",
+    ]:
       check parsed("{ c4^" & markup & " d }") == "{ c4 d4 }"
 
   test "markup without a text ends after its arguments":
-    for markup in ["\\markup \\null", "\\markup \\vspace #1", "\\markup \\vspace 1",
-        "\\markup \\musicglyph #\"scripts.segno\"", "\\markup \\musicglyph \"scripts.segno\"",
-        "\\markup \\italic \\sharp", "\\markup \\note {8.} #1", "\\markup \\score { { a } }"]:
+    for markup in [
+      "\\markup \\null", "\\markup \\vspace #1", "\\markup \\vspace 1",
+      "\\markup \\musicglyph #\"scripts.segno\"",
+      "\\markup \\musicglyph \"scripts.segno\"", "\\markup \\italic \\sharp",
+      "\\markup \\note {8.} #1", "\\markup \\score { { a } }",
+    ]:
       check parsed("{ c4^" & markup & " d }") == "{ c4 d4 }"
       check parsed(markup & "\n\\score { { c4 } }") == "{ { c4 } }"
-      check parsed("{ c4^" & markup & " \\key d \\major d }") == "{ c4 \\key d \\major d4 }"
+      check parsed("{ c4^" & markup & " \\key d \\major d }") ==
+        "{ c4 \\key d \\major d4 }"
 
   test "a markup variable does not take the next note as its text":
     check parsed("dolce = \\markup { x }\n{ c4^\\markup \\dolce d }") == "{ c4 d4 }"
@@ -476,15 +506,18 @@ suite "parts without music":
     check parsed("{ c4 } \\addlyrics { a b }") == "{ c4 }"
     check parsed("words = \\lyricmode { a b }\n{ c4 }") == "{ c4 }"
     check parsed("names = \\chordmode { c1:m7 }\n{ c4 }") == "{ c4 }"
-    check warnings("{ c4 } \\addlyrics { a b }") == @[
-      "1:8: warning: skipped unknown command \\addlyrics"]
+    check warnings("{ c4 } \\addlyrics { a b }") ==
+      @["1:8: warning: skipped unknown command \\addlyrics"]
 
   test "a context without notes is skipped":
-    check parsed("harm = \\new ChordNames \\chordmode { c1 }\nmel = { c'4 }\n\\mel") == "{ c'4 }"
+    check parsed("harm = \\new ChordNames \\chordmode { c1 }\nmel = { c'4 }\n\\mel") ==
+      "{ c'4 }"
     check parsed("{ c4 } \\new Lyrics \\lyricmode { a b }") == "{ c4 }"
 
   test "a duration that carries over from a skipped block is an error":
-    checkFails("harm = \\chordmode { c1 } { c' }", 1, 28, "last duration is in a skipped block")
+    checkFails(
+      "harm = \\chordmode { c1 } { c' }", 1, 28, "last duration is in a skipped block"
+    )
     check parsed("harm = \\chordmode { c1 } { c'4 d }") == "{ c'4 d4 }"
     check parsed("words = \\lyricmode { a b } { c' }") == "{ c'4 }"
 
@@ -497,8 +530,14 @@ suite "parts without music":
 
 suite "more than one voice":
   test "simultaneous music stops the parser":
-    checkFails("\\new Staff << { c4 } >>", 1, 12, "simultaneous music is not supported yet")
+    checkFails(
+      "\\new Staff << { c4 } >>", 1, 12, "simultaneous music is not supported yet"
+    )
 
   test "so do the commands that mean the same":
-    checkFails("{ \\simultaneous { c4 e } }", 1, 3, "simultaneous music is not supported yet")
-    checkFails("\\partCombine { c4 } { e4 }", 1, 1, "simultaneous music is not supported yet")
+    checkFails(
+      "{ \\simultaneous { c4 e } }", 1, 3, "simultaneous music is not supported yet"
+    )
+    checkFails(
+      "\\partCombine { c4 } { e4 }", 1, 1, "simultaneous music is not supported yet"
+    )

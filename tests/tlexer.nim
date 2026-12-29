@@ -23,11 +23,15 @@ template checkFails(source: string, atLine, atCol: int) =
 
 suite "symbols":
   test "each symbol is its own token":
-    check texts("{}()[]',.~|=-^_:/*+!?") == @["{", "}", "(", ")", "[", "]", "'", ",", ".", "~",
-      "|", "=", "-", "^", "_", ":", "/", "*", "+", "!", "?"]
+    check texts("{}()[]',.~|=-^_:/*+!?") ==
+      @[
+        "{", "}", "(", ")", "[", "]", "'", ",", ".", "~", "|", "=", "-", "^", "_", ":",
+        "/", "*", "+", "!", "?",
+      ]
 
   test "a symbol has its own kind":
-    check kinds("{ << < ' ?") == @[tkOpenBrace, tkOpenDoubleAngle, tkOpenAngle, tkQuote, tkQuestion]
+    check kinds("{ << < ' ?") ==
+      @[tkOpenBrace, tkOpenDoubleAngle, tkOpenAngle, tkQuote, tkQuestion]
 
   test "double angles win over single ones":
     check texts("<<<>>>") == @["<<", "<", ">>", ">"]
@@ -104,8 +108,10 @@ suite "strings":
 
 suite "Scheme":
   test "an expression is one token with its source text":
-    for source in ["##t", "#-3.5", "#'color", "#UP", "$foo", "#@foo", "#\"a \\\" b\"",
-        "#'(1 . 2)", "##(1 2)", "#`(a ,b)", "#(define (f x)\n  (* x 2))"]:
+    for source in [
+      "##t", "#-3.5", "#'color", "#UP", "$foo", "#@foo", "#\"a \\\" b\"", "#'(1 . 2)",
+      "##(1 2)", "#`(a ,b)", "#(define (f x)\n  (* x 2))",
+    ]:
       check kinds(source) == @[tkScheme]
       check texts(source) == @[source]
 

@@ -47,8 +47,10 @@ type
 
   Token* = object
     kind*: TokenKind
-    text*: string ## As in the source, but without a string's quotes or a command's backslash.
-    line*, col*: int ## Where the token starts, counted from 1. Columns are characters, not bytes.
+    text*: string
+      ## As in the source, but without a string's quotes or a command's backslash.
+    line*, col*: int
+      ## Where the token starts, counted from 1. Columns are characters, not bytes.
 
   Lexer* = object
     source: string
@@ -60,10 +62,12 @@ type
     line*, col*: int
 
 const
-  Symbols = tkOpenDoubleAngle..tkQuestion
+  Symbols = tkOpenDoubleAngle .. tkQuestion
   ByteOrderMark = "\xEF\xBB\xBF"
-  WordLetters = Letters + {'\x80'..'\xFF'} # every byte of a non-ASCII character counts as a letter
-  CommandSymbols = {'!', '(', ')', '<', '>', '[', ']', '\\', '-', '^', '~', '%', '*', '='}
+  WordLetters = Letters + {'\x80' .. '\xFF'}
+    # every byte of a non-ASCII character counts as a letter
+  CommandSymbols =
+    {'!', '(', ')', '<', '>', '[', ']', '\\', '-', '^', '~', '%', '*', '='}
   SchemePrefixes = {'#', '\'', '`', ',', '@'} # as in `##t`, `#'color` and `#@notes`
   SchemeDelimiters = Whitespace + {'(', ')', '"', ';'}
 
@@ -79,7 +83,8 @@ proc initLexer*(source: string): Lexer =
   if source.startsWith(ByteOrderMark):
     result.pos = ByteOrderMark.len
 
-proc atEnd(lexer: Lexer): bool = lexer.pos >= lexer.source.len
+proc atEnd(lexer: Lexer): bool =
+  lexer.pos >= lexer.source.len
 
 proc lookingAt(lexer: Lexer, text: string): bool =
   lexer.source.continuesWith(text, lexer.pos)
@@ -87,16 +92,19 @@ proc lookingAt(lexer: Lexer, text: string): bool =
 proc peek(lexer: Lexer, offset = 0): char =
   ## The byte `offset` places ahead, or NUL past the end of the source.
   let pos = lexer.pos + offset
-  if pos < lexer.source.len: lexer.source[pos] else: '\0'
+  if pos < lexer.source.len:
+    lexer.source[pos]
+  else:
+    '\0'
 
 proc advance(lexer: var Lexer, count = 1) =
-  for _ in 1..count:
+  for _ in 1 .. count:
     let c = lexer.source[lexer.pos]
     inc lexer.pos
     if c == '\n':
       inc lexer.line
       lexer.col = 1
-    elif c notin '\x80'..'\xBF': # the later bytes of a UTF-8 character
+    elif c notin '\x80' .. '\xBF': # the later bytes of a UTF-8 character
       inc lexer.col
 
 proc skipLine(lexer: var Lexer) =
@@ -125,19 +133,21 @@ proc skipBlanks(lexer: var Lexer) =
 
 proc readWord(lexer: var Lexer): string =
   let start = lexer.pos
-  while lexer.peek in WordLetters or (lexer.peek in {'-', '_'} and lexer.peek(1) in WordLetters):
+  while lexer.peek in WordLetters or
+      (lexer.peek in {'-', '_'} and lexer.peek(1) in WordLetters):
     lexer.advance()
-  result = lexer.source[start..<lexer.pos]
+  result = lexer.source[start ..< lexer.pos]
 
 proc readDigits(lexer: var Lexer): string =
   let start = lexer.pos
   while lexer.peek in Digits:
     lexer.advance()
-  result = lexer.source[start..<lexer.pos]
+  result = lexer.source[start ..< lexer.pos]
 
 proc readNumber(lexer: var Lexer): (TokenKind, string) =
   result = (tkInt, lexer.readDigits())
-  if lexer.peek == '.' and lexer.peek(1) in Digits: # in `4.` the dot belongs to a duration
+  if lexer.peek == '.' and lexer.peek(1) in Digits:
+    # in `4.` the dot belongs to a duration
     lexer.advance()
     result = (tkReal, result[1] & "." & lexer.readDigits())
 
@@ -150,7 +160,8 @@ proc readString(lexer: var Lexer): string =
     var c = lexer.peek
     if c == '\\' and lexer.peek(1) in {'n', 't', '"', '\'', '\\'}:
       lexer.advance()
-      c = case lexer.peek
+      c =
+        case lexer.peek
         of 'n': '\n'
         of 't': '\t'
         else: lexer.peek
@@ -189,9 +200,12 @@ proc skipSchemeList(lexer: var Lexer) =
       lexer.skipLine()
     else:
       case lexer.peek
-      of '(': inc depth
-      of ')': dec depth
-      else: discard
+      of '(':
+        inc depth
+      of ')':
+        dec depth
+      else:
+        discard
       lexer.advance()
       if depth == 0:
         break
@@ -212,9 +226,12 @@ proc readScheme(lexer: var Lexer): string =
     while not lexer.atEnd and lexer.peek notin SchemeDelimiters:
       lexer.advance()
     if lexer.pos == atom:
-      failAt(line, col, "expected a Scheme expression after " &
-        lexer.source[start..<atom].strip)
-  result = lexer.source[start..<lexer.pos]
+      failAt(
+        line,
+        col,
+        "expected a Scheme expression after " & lexer.source[start ..< atom].strip,
+      )
+  result = lexer.source[start ..< lexer.pos]
 
 proc readSymbol(lexer: var Lexer): (TokenKind, string) =
   for kind in Symbols:
@@ -231,12 +248,18 @@ proc next*(lexer: var Lexer): Token =
   if not lexer.atEnd:
     (result.kind, result.text) =
       case lexer.peek
-      of WordLetters: (tkWord, lexer.readWord())
-      of Digits: lexer.readNumber()
-      of '"': (tkString, lexer.readString())
-      of '\\': (tkCommand, lexer.readCommand())
-      of '#', '$': (tkScheme, lexer.readScheme())
-      else: lexer.readSymbol()
+      of WordLetters:
+        (tkWord, lexer.readWord())
+      of Digits:
+        lexer.readNumber()
+      of '"':
+        (tkString, lexer.readString())
+      of '\\':
+        (tkCommand, lexer.readCommand())
+      of '#', '$':
+        (tkScheme, lexer.readScheme())
+      else:
+        lexer.readSymbol()
 
 proc tokenize*(source: string): seq[Token] =
   ## Returns every token in `source`, without the final `tkEof`.
