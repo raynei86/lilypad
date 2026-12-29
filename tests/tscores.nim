@@ -85,10 +85,16 @@ suite "converting whole scores with one voice":
     ("BistDuBeiMir", @[45]),
     ("CavalliniNo3", @[79]),
     ("k560b", @[32, 32]),
+    ("bwv1013", @[47, 62, 46, 70]),
   ]:
     test name:
       let music = parse(readFile(Scores / name & ".ly")).music
-      check scores(music).mapIt(it.toMusicXml.count("<measure ")) == bars
+      var found: seq[int]
+      for score in scores(music):
+        let document = score.toMusicXml
+        # A pickup and the second part of a split bar do not count.
+        found.add document.count("<measure ") - document.count("implicit=\"yes\"")
+      check found == bars
 
   # Once these commands are supported, move the scores to the list above.
   for (name, command) in [("Arban_first", "transpose")]:

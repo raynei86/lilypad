@@ -1,4 +1,4 @@
-import std/[strutils, xmlparser, xmltree]
+import std/[sequtils, strutils, xmlparser, xmltree]
 import unittest2
 import lilypad/[musicxml, parser, voice]
 
@@ -47,6 +47,42 @@ proc bars(source: string): seq[string] =
     for note in bar.findAll("note"):
       notes.add note.summary
     result.add notes.join(" ")
+
+proc measures(source: string): seq[string] =
+  ## Each measure with its number, notes, repeat signs and endings, such as
+  ## `2: [1 C4/whole 1] :|x3`. One that does not count as a bar has its number in brackets.
+  for measure in parseXml(convert(source)).findAll("measure"):
+    var texts = @[measure.attr("number")]
+    if measure.attr("implicit") == "yes":
+      texts[0] = "(" & texts[0] & ")"
+    texts[0].add ":"
+    for node in measure:
+      case node.tag
+      of "note":
+        texts.add node.summary
+      of "barline":
+        doAssert (node.attr("location") == "left") == (texts.len == 1)
+        let ending = node.child("ending")
+        if not ending.isNil:
+          let number = ending.attr("number")
+          texts.add if ending.attr("type") == "start":
+            "[" & number
+          else:
+            number & "]"
+        let sign = node.child("repeat")
+        if not sign.isNil:
+          let times = sign.attr("times")
+          texts.add(
+            if sign.attr("direction") == "forward":
+              "|:"
+            elif times == "":
+              ":|"
+            else:
+              ":|x" & times
+          )
+      else:
+        discard
+    result.add texts.join(" ")
 
 proc attributes(source: string, tag: string): seq[string] =
   ## Each `tag` with the number of its bar and the texts inside of it, such as `1: G 2` for a clef.
@@ -354,3 +390,121 @@ suite "keys and clefs":
       "bar 2: the clef percussion is not supported yet"
     checkFails "{ \\clef \"treble_3\" c' }",
       "bar 1: the clef treble_3 is not supported yet"
+
+suite "repeats":
+  # The bars are divided and numbered as in LilyPond 2.27.6.
+
+  test "repeat signs stand at the edges of a bar":
+    check measures("{ c'1 \\repeat volta 2 { d'1 e'1 } f'1 }") ==
+      @["1: C4/whole", "2: |: D4/whole", "3: E4/whole :|", "4: F4/whole"]
+
+  test "they are written as a barline with a style of its own":
+    let score = convert("{ c'1 \\repeat volta 2 { \\key d \\major d'1 } }")
+    check """
+    <measure number="2">
+      <barline location="left">
+        <bar-style>heavy-light</bar-style>
+        <repeat direction="forward" />
+      </barline>
+      <attributes>""" in
+      score
+    check """
+      <barline location="right">
+        <bar-style>light-heavy</bar-style>
+        <repeat direction="backward" />
+      </barline>
+    </measure>""" in
+      score
+
+  test "at the beginning, there is no sign":
+    check measures("{ \\repeat volta 2 { c'1 } }") == @["1: C4/whole :|"]
+    check measures("{ \\partial 4 \\repeat volta 2 { c'4 d'1 } }") ==
+      @["(0): C4/quarter", "1: D4/whole :|"]
+
+  test "more than two times are written down":
+    check measures("{ \\repeat volta 4 { c'1 } }") == @["1: C4/whole :|x4"]
+
+  test "a repeat within a bar splits it":
+    check measures("{ c'2 \\repeat volta 2 { d'2 e'2 } f'2 g'1 }") ==
+      @[
+        "1: C4/half", "(X1): |: D4/half", "2: E4/half :|", "(X2): F4/half",
+        "3: G4/whole",
+      ]
+    check measures(
+      "{ \\partial 4 \\repeat volta 2 { c'4 d'2. } \\repeat volta 2 { e'4 f'2. } }"
+    ) == @["(0): C4/quarter", "1: D4/half. :|", "(X1): |: E4/quarter", "2: F4/half. :|"]
+
+  test "the notes go on in the rest of a split bar":
+    check measures("{ c'4 \\repeat volta 2 { d'1 } e'2. }") ==
+      @["1: C4/quarter", "(X1): |: D4/half.~", "2: ~D4/quarter :|", "(X2): E4/half."]
+    check measures("{ r2 \\repeat volta 2 { R2 R1 } }") ==
+      @["1: r/half", "(X1): |: R/512", "2: R/1024 :|"]
+
+  test "the pickup at the beginning can be split too":
+    check measures("{ \\partial 2 c'4 \\repeat volta 2 { d'4 e'1 } }") ==
+      @["(0): C4/quarter", "(X1): |: D4/quarter", "1: E4/whole :|"]
+
+  test "\\partial counts after a repeat sign":
+    check measures("{ \\repeat volta 2 { c'2 \\partial 4 } d'4 e'1 }") ==
+      @["1: C4/half :|", "(X1): D4/quarter", "2: E4/whole"]
+
+  test "a tie can go into a repeat":
+    check measures("{ c'1 ~ \\repeat volta 2 { c'1 } }") ==
+      @["1: C4/whole~", "2: |: ~C4/whole :|"]
+
+  test "endings have brackets, and only the last one stays open":
+    check measures("{ \\repeat volta 2 c'1 \\alternative { d' e' } f' }") ==
+      @["1: C4/whole", "2: [1 D4/whole 1] :|", "3: [2 E4/whole 2]", "4: F4/whole"]
+    let score = convert("{ \\repeat volta 2 c'1 \\alternative { d' e' } }")
+    check parseXml(score).findAll("ending").mapIt(it.attr("type")) ==
+      @["start", "stop", "start", "discontinue"]
+
+  test "an ending can be for several times":
+    check measures(
+      "{ \\repeat volta 4 c'1 \\alternative { \\volta 1,3 d' \\volta 2 e' \\volta 4 f' } }"
+    ) ==
+      @[
+        "1: C4/whole", "2: [1, 3 D4/whole 1, 3] :|x4", "3: [2 E4/whole 2] :|x4",
+        "4: [4 F4/whole 4]",
+      ]
+
+  test "all endings begin at the same place in the bar":
+    check measures(
+      "{ \\repeat volta 2 { c'2. } \\alternative { { d'4 } { e'4 f'1 } } g'1 }"
+    ) ==
+      @[
+        "1: C4/half.", "(X1): [1 D4/quarter 1] :|", "2: [2 E4/quarter",
+        "3: F4/whole 2]", "4: G4/whole",
+      ]
+    # The bar number only goes up if the first ending completes its bar.
+    check measures("{ \\repeat volta 2 { c'1 } \\alternative { { d'2 } { e'1 } } f'1 }") ==
+      @["1: C4/whole", "2: [1 D4/half 1] :|", "(X1): [2 E4/whole 2]", "3: F4/whole"]
+    check measures("{ \\repeat volta 2 c'2. \\alternative { d'8 e'4 } f'1 }") ==
+      @[
+        "1: C4/half.", "(X1): [1 D4/eighth 1] :|", "(X2): [2 E4/quarter 2]",
+        "2: F4/whole",
+      ]
+
+  test "\\partial before the endings is only for the first":
+    check measures(
+      "{ \\repeat volta 2 { c'1 \\partial 4 } \\alternative { d'4 e'4 } f'1 }"
+    ) ==
+      @[
+        "1: C4/whole", "2: [1 D4/quarter 1] :|", "3: [2 E4/quarter 2]",
+        "(X1): F4/half.~", "4: ~F4/quarter",
+      ]
+
+  test "a time signature may only change in the last ending":
+    check measures(
+      "{ \\repeat volta 2 c'1 \\alternative { d'1 { \\time 3/4 e'2. } } f'2. }"
+    ) == @["1: C4/whole", "2: [1 D4/whole 1] :|", "3: [2 E4/half. 2]", "4: F4/half."]
+    checkFails(
+      "{ \\repeat volta 2 c'1 \\alternative { { \\time 3/4 d'2. } e'2. } }",
+      "bar 3: a time signature in any ending but the last is not supported yet",
+    )
+
+  test "the rest of a split bar is still within that bar":
+    checkFails(
+      "{ \\repeat volta 2 { c'2 } \\time 3/4 d'2. }",
+      "bar 1: a time signature within a bar is not supported yet",
+    )

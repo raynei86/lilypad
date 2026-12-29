@@ -2,6 +2,9 @@
 ##
 ## LilyPond lets notes run over a barline, but in MusicXML each bar has to add up. So this divides
 ## the music into bars and splits notes where needed.
+##
+## A repeat sign has to stand at the edge of a measure too. Within a bar, it splits that bar into two
+## measures, of which only the first one has the number of the bar.
 
 import std/[bitops, rationals, sequtils, strutils, xmltree]
 import ./[music, voice]
@@ -30,12 +33,20 @@ type
 
   Writer = object
     part: XmlNode
-    bar: XmlNode ## The current bar, or nil before the first one.
-    number: int ## The number of that bar.
-    left: int ## What is left of it.
+    measure: XmlNode ## The current measure, or nil before the first one.
+    number: int ## The number of the current bar.
+    left: int ## What is left of the measure.
+    splits: int ## How many measures go on with a bar, so far.
+    goesOn: bool ## Whether the next measure does so.
+    rest: int ## The length of the next measure, or 0 for a full bar.
     pickup: int ## What `\partial` wants to be left at the next note, or 0.
     fullBar: int ## The length that the time signature asks for.
+    barline: XmlNode ## The sign or bracket to write before the next note, or nil.
     attributes: array[Attribute, XmlNode] ## Changes to write before the next note.
+    ending: string ## The numbers of the current ending, or empty.
+    hasEndings: bool ## Whether the current repeat had an ending already.
+    endingRest, endingFullBar: int
+      ## The `rest` and `fullBar` that all of them begin with.
 
   Head = object ## One of the notes in a chord.
     pitch: Pitch
@@ -58,7 +69,7 @@ func withAttributes(
 
 proc fail(writer: Writer, message: string) {.noreturn.} =
   let number =
-    if writer.left > 0:
+    if writer.left > 0 or writer.goesOn:
       writer.number
     else:
       writer.number + 1
@@ -93,44 +104,64 @@ iterator noteLengths(length: int): tuple[noteType: string, dots, length: int] =
     yield note
     left -= note.length
 
-proc startBar(writer: var Writer) =
-  inc writer.number
-  writer.bar = element("measure").withAttributes({"number": $writer.number})
-  writer.part.add writer.bar
-  writer.left = writer.fullBar
+proc startMeasure(writer: var Writer) =
+  writer.measure = element("measure")
+  if writer.goesOn:
+    inc writer.splits
+    writer.measure.attrs =
+      {"number": "X" & $writer.splits, "implicit": "yes"}.toXmlAttributes
+  else:
+    inc writer.number
+    writer.measure.attrs = {"number": $writer.number}.toXmlAttributes
+  writer.part.add writer.measure
+  writer.left = if writer.rest > 0: writer.rest else: writer.fullBar
+  writer.rest = 0
+  writer.goesOn = false
+
+proc endMeasure(writer: var Writer) =
+  ## Ends the current measure here. If the bar is not over, the next one goes on with it.
+  if writer.left > 0:
+    writer.rest = writer.left
+    writer.left = 0
+    writer.goesOn = true
 
 proc startPickup(writer: var Writer) =
   ## Ends the current bar after `\partial`, or makes the next one that long.
-  let isFirst = writer.bar.isNil
+  let isFirst = writer.measure.isNil
   if writer.left == 0:
-    writer.startBar()
+    writer.startMeasure()
   writer.left = writer.pickup
   writer.pickup = 0
   if isFirst:
     writer.number = 0
-    writer.bar.attrs = {"number": "0", "implicit": "yes"}.toXmlAttributes
+    writer.measure.attrs = {"number": "0", "implicit": "yes"}.toXmlAttributes
 
-proc writeAttributes(writer: var Writer) =
+proc writeChanges(writer: var Writer) =
+  if not writer.barline.isNil:
+    writer.measure.add writer.barline
+    writer.barline = nil
   let changes = element("attributes")
   for change in writer.attributes.mitems:
     if not change.isNil:
       changes.add change
       change = nil
   if changes.len > 0:
-    writer.bar.add changes
+    writer.measure.add changes
 
-iterator bars(writer: var Writer, duration: Duration): tuple[length: int, full: bool] =
-  ## Goes on for a duration and gives the part of it in each bar, and whether that is all there is
-  ## in the bar.
+iterator measures(
+    writer: var Writer, duration: Duration
+): tuple[length: int, full: bool] =
+  ## Goes on for a duration and gives the part of it in each measure, and whether that is all there
+  ## is in the measure.
   var left = writer.length(duration)
   while left > 0:
     if writer.pickup > 0:
       writer.startPickup()
     elif writer.left == 0:
-      writer.startBar()
+      writer.startMeasure()
     let length = min(left, writer.left)
-    let full = writer.bar.len == 0 and length == writer.left
-    writer.writeAttributes()
+    let full = writer.measure.len == 0 and length == writer.left
+    writer.writeChanges()
     yield (length, full)
     writer.left -= length
     left -= length
@@ -138,8 +169,8 @@ iterator bars(writer: var Writer, duration: Duration): tuple[length: int, full: 
 proc addNote(writer: var Writer, heads: seq[Head], duration: Duration) =
   var left = writer.length(duration)
   var isFirst = true
-  for (inBar, _) in writer.bars(duration):
-    for (noteType, dots, length) in noteLengths(inBar):
+  for (inMeasure, _) in writer.measures(duration):
+    for (noteType, dots, length) in noteLengths(inMeasure):
       left -= length
       for i, head in heads:
         let octave = head.pitch.octave + MiddleOctave - 1
@@ -169,19 +200,19 @@ proc addNote(writer: var Writer, heads: seq[Head], duration: Duration) =
           note.add element(
             "notations", ties.mapIt(element("tied").withAttributes({"type": it}))
           )
-        writer.bar.add note
+        writer.measure.add note
       isFirst = false
 
 proc addRest(writer: var Writer, rest: Rest) =
-  for (inBar, full) in writer.bars(rest.duration):
+  for (inMeasure, full) in writer.measures(rest.duration):
     if full and rest.kind == rkFullMeasure:
-      writer.bar.add element(
+      writer.measure.add element(
         "note",
         element("rest").withAttributes({"measure": "yes"}),
-        element("duration", inBar),
+        element("duration", inMeasure),
       )
     else:
-      for (noteType, dots, length) in noteLengths(inBar):
+      for (noteType, dots, length) in noteLengths(inMeasure):
         let note = element(
           "note",
           element("rest"),
@@ -192,7 +223,7 @@ proc addRest(writer: var Writer, rest: Rest) =
           note.add element("dot")
         if rest.kind in {rkSpacer, rkSkip}:
           note.attrs = {"print-object": "no"}.toXmlAttributes
-        writer.bar.add note
+        writer.measure.add note
 
 proc setKey(writer: var Writer, key: Key) =
   # Counted in fifths from C major, where each one adds a sharp or takes away a flat.
@@ -222,7 +253,7 @@ proc setKey(writer: var Writer, key: Key) =
 
 proc setTime(writer: var Writer, time: TimeSignature) =
   # In LilyPond, only the pickup at the start keeps its length.
-  if writer.left > 0 and writer.number > 0:
+  if writer.left + writer.rest > 0 and writer.number > 0:
     writer.fail("a time signature within a bar is not supported yet")
   let length = WholeNote * time.beats
   if length == 0 or length mod time.unit != 0:
@@ -275,6 +306,54 @@ proc setClef(writer: var Writer, name: string) =
   if octaves != 0:
     clef.add element("clef-octave-change", octaves)
   writer.attributes[atClef] = clef
+
+proc barline(location: string, children: varargs[XmlNode]): XmlNode =
+  element("barline", children).withAttributes({"location": location})
+
+proc bracket(writer: Writer, kind: string): XmlNode =
+  ## The bracket over the current ending.
+  element("ending").withAttributes({"number": writer.ending, "type": kind})
+
+proc startRepeat(writer: var Writer) =
+  writer.endMeasure()
+  writer.hasEndings = false
+  if not writer.measure.isNil: # at the beginning, there is no need for a sign
+    writer.barline = barline(
+      "left",
+      element("bar-style", "heavy-light"),
+      element("repeat").withAttributes({"direction": "forward"}),
+    )
+
+proc endRepeat(writer: var Writer, times: int) =
+  let barline = barline("right", element("bar-style", "light-heavy"))
+  if writer.ending != "":
+    barline.add writer.bracket("stop")
+    writer.ending = ""
+  var sign = @{"direction": "backward"}
+  if times != 2:
+    sign.add ("times", $times)
+  barline.add element("repeat").withAttributes(sign)
+  writer.measure.add barline
+  writer.endMeasure()
+
+proc startEnding(writer: var Writer, numbers: seq[int]) =
+  ## In LilyPond, all endings begin at the same place in the bar and with the same time signature.
+  writer.endMeasure()
+  if not writer.hasEndings:
+    writer.hasEndings = true
+    writer.endingRest = writer.rest
+    writer.endingFullBar = writer.fullBar
+  elif writer.fullBar != writer.endingFullBar:
+    writer.fail("a time signature in any ending but the last is not supported yet")
+  writer.rest = writer.endingRest
+  writer.ending = numbers.join(", ")
+  writer.barline = barline("left", writer.bracket("start"))
+
+proc endEnding(writer: var Writer) =
+  ## Ends the last ending, whose bracket stays open.
+  writer.measure.add barline("right", writer.bracket("discontinue"))
+  writer.ending = ""
+  writer.endMeasure()
 
 func hasSound(note: Note, pitch: Pitch): bool =
   ## Whether a note or chord contains this key of the piano.
@@ -337,8 +416,14 @@ proc toMusicXml*(score: seq[Music]): string =
       writer.setTime(item.time)
     of mkClef:
       writer.setClef(item.clef)
-    of mkRepeatStart, mkRepeatEnd, mkEndingStart, mkEndingEnd:
-      writer.fail("\\repeat volta is not supported yet")
+    of mkRepeatStart:
+      writer.startRepeat()
+    of mkRepeatEnd:
+      writer.endRepeat(item.times)
+    of mkEndingStart:
+      writer.startEnding(item.numbers)
+    of mkEndingEnd:
+      writer.endEnding()
     of mkEmptyChord, mkOctaveCheck, Blocks:
       raiseAssert "`scores` leaves these out"
 
