@@ -337,6 +337,8 @@ proc toMusicXml*(score: seq[Music]): string =
       writer.setTime(item.time)
     of mkClef:
       writer.setClef(item.clef)
+    of mkRepeatStart, mkRepeatEnd, mkEndingStart, mkEndingEnd:
+      writer.fail("\\repeat volta is not supported yet")
     of mkEmptyChord, mkOctaveCheck, Blocks:
       raiseAssert "`scores` leaves these out"
 

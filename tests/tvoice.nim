@@ -114,3 +114,106 @@ suite "everything else":
 
   test "what takes no time and holds no notes is left out":
     check voices("{ c4 <> s1*0 \\skip 1*0 s1 }") == @["c4 s1"]
+
+suite "written out repeats":
+  test "\\repeat unfold writes the same pitches each time":
+    check voices("\\relative c' { \\repeat unfold 2 { c4 g' c } d1 }") ==
+      @["c'4 g'4 c''4 c'4 g'4 c''4 d''1"]
+    check voices("{ e'4 \\repeat unfold 2 { 8 d' } }") == @["e'4 e'8 d'8 e'8 d'8"]
+    check voices("{ \\repeat unfold 2 { \\repeat unfold 2 c'8 d' } }") ==
+      @["c'8 c'8 d'8 c'8 c'8 d'8"]
+
+  test "music is played at least once":
+    check voices("{ \\repeat unfold 0 { c'4 } d' }") == @["c'4 d'4"]
+    check voices("{ \\repeat volta 1 { c'4 } d' }") == @["c'4 d'4"]
+    check voices("{ \\repeat volta 1 c'4 \\alternative { d' } }") == @["c'4 d'4"]
+
+  test "without \\volta, the first ending makes up for those that are missing":
+    check voices("\\relative c' { \\repeat unfold 4 c4 \\alternative { d e } f }") ==
+      @["c'4 d'4 c'4 d'4 c'4 d'4 c'4 e'4 f'4"]
+    check voices("{ \\repeat unfold 2 c'4 \\alternative { d' } }") ==
+      @["c'4 d'4 c'4 d'4"]
+
+  test "the octave of an ending counts from the one written before it":
+    check voices(
+      "\\relative c' { \\repeat unfold 2 { c'2 } \\alternative { { g'2 } { c,2 } } d1 }"
+    ) == @["c''2 g''2 c''2 c''2 d''1"]
+
+  test "\\volta says which endings are played":
+    check voices(
+      "{ \\repeat unfold 4 { c'4 \\alternative { \\volta 1,3 d' \\volta 2 e' \\volta 4 f' } } }"
+    ) == @["c'4 d'4 c'4 e'4 c'4 d'4 c'4 f'4"]
+    # An ending without it is played every time if others have one.
+    check voices("{ \\repeat unfold 2 c'4 \\alternative { \\volta 1 d' e' } }") ==
+      @["c'4 d'4 e'4 c'4 e'4"]
+
+suite "repeat signs":
+  test "\\repeat volta puts signs around the music":
+    check voices("\\relative c' { c1 \\repeat volta 2 { g'1 } c }") ==
+      @["c'1 |: g'1 :| c''1"]
+    check voices("{ \\repeat volta 4 { c'1 } }") == @["|: c'1 :|x4"]
+
+  test "all endings but the last go back":
+    check voices("{ \\repeat volta 2 c'1 \\alternative { d' e' } f' }") ==
+      @["|: c'1 [1 d'1 :| [2 e'1 ] f'1"]
+    check voices("{ \\repeat volta 4 c'1 \\alternative { d' e' } f' }") ==
+      @["|: c'1 [1,2,3 d'1 :|x4 [4 e'1 ] f'1"]
+
+  test "the last ending goes back too if it is played before":
+    check voices("{ \\repeat volta 2 c'1 \\alternative { d' } }") ==
+      @["|: c'1 [1,2 d'1 :|"]
+    check voices(
+      "{ \\repeat volta 4 c'1 \\alternative { \\volta 1,3 d' \\volta 2,4 e' } }"
+    ) == @["|: c'1 [1,3 d'1 :|x4 [2,4 e'1 :|x4"]
+
+  test "an ending without notes has no bracket":
+    check voices("{ \\repeat volta 2 c'1 \\alternative { d' { } } e' }") ==
+      @["|: c'1 [1 d'1 :| e'1"]
+    check voices("{ \\repeat volta 2 c'1 \\alternative { { } d' } e' }") ==
+      @["|: c'1 :| [2 d'1 ] e'1"]
+
+  test "an \\alternative may be empty":
+    check voices("{ \\repeat volta 2 { c'1 \\alternative { } } }") == @["|: c'1 :|"]
+
+  test "both types can be combined":
+    check voices("{ \\repeat volta 2 { \\repeat unfold 2 c'4 } }") == @["|: c'4 c'4 :|"]
+    check voices("{ \\repeat unfold 2 { \\repeat volta 2 c'4 } }") ==
+      @["|: c'4 :| |: c'4 :|"]
+
+  test "but not all of LilyPond's repeats are supported":
+    for (source, message) in [
+      (
+        "{ \\repeat volta 2 { c'1 \\repeat volta 2 d'1 } }",
+        "a \\repeat volta inside of another one is not supported yet",
+      ),
+      (
+        "{ \\repeat volta 2 { c'1 \\alternative { d' e' } f' } }",
+        "\\alternative is only supported at the end of a \\repeat",
+      ),
+      (
+        "{ \\repeat volta 2 { c'1 \\volta 1 d' } }",
+        "\\volta is only supported inside of \\alternative",
+      ),
+      (
+        "{ \\repeat unfold 2 c'1 \\alternative { d' e' f' } }",
+        "\\repeat unfold 2 has 3 endings",
+      ),
+      (
+        "{ \\repeat volta 3 c'1 \\alternative { \\volta 1 d' \\volta 3 e' } }",
+        "the endings of \\repeat volta 3 are not supported yet",
+      ),
+      (
+        "{ \\repeat volta 2 c'1 \\alternative { \\volta 2 d' \\volta 1 e' } }",
+        "the endings of \\repeat volta 2 are not supported yet",
+      ),
+      (
+        "{ \\repeat volta 2 { } }",
+        "a \\repeat volta without notes is not supported yet",
+      ),
+    ]:
+      try:
+        discard voices(source)
+        checkpoint "no ExportError for: " & source
+        fail()
+      except ExportError as e:
+        check e.msg == message

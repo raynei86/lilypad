@@ -73,6 +73,11 @@ type
     mkUnfold
     mkAlternative
     mkVolta
+    # The `voice` module turns repeats into these.
+    mkRepeatStart
+    mkRepeatEnd
+    mkEndingStart
+    mkEndingEnd ## Only for an ending without a repeat sign after it.
 
   Music* = object
     case kind*: MusicKind
@@ -101,6 +106,12 @@ type
       items*: seq[Music]
         ## In a book, each of these is a score of its own, and in an `\alternative` an ending.
         ## A repeat has its `\alternative` in here too.
+    of mkRepeatStart, mkEndingEnd:
+      discard
+    of mkRepeatEnd:
+      times*: int ## How often the music before it is played.
+    of mkEndingStart:
+      numbers*: seq[int] ## What stands in its bracket.
 
 const
   Blocks* = {
@@ -153,7 +164,8 @@ func blockPrefix*(music: Music): string =
     result.add $music.reference.get & " "
 
 func `$`*(music: Music): string =
-  ## The music in LilyPond syntax, with every duration written out.
+  ## The music in LilyPond syntax, with every duration written out. Only repeat signs and endings
+  ## have a notation of their own, such as `|: c'1 [1 d'1 :| [2 e'1 ]`.
   case music.kind
   of mkNote:
     result = music.note.pitches.join(" ")
@@ -180,6 +192,18 @@ func `$`*(music: Music): string =
     result = "\\clef \"" & music.clef & "\""
   of mkOctaveCheck:
     result = "\\octaveCheck " & $music.check
+  of mkRepeatStart:
+    result = "|:"
+  of mkRepeatEnd:
+    result =
+      if music.times == 2:
+        ":|"
+      else:
+        ":|x" & $music.times
+  of mkEndingStart:
+    result = "[" & music.numbers.join(",")
+  of mkEndingEnd:
+    result = "]"
   of Blocks:
     result = music.blockPrefix & "{ "
     for item in music.items:

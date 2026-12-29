@@ -81,7 +81,10 @@ suite "parsing one voice from a real score":
 suite "converting whole scores with one voice":
   # LilyPond has the same number of bars.
   for (name, bars) in [
-    ("AveMaria", @[41]), ("BistDuBeiMir", @[45]), ("k560b", @[32, 32])
+    ("AveMaria", @[41]),
+    ("BistDuBeiMir", @[45]),
+    ("CavalliniNo3", @[79]),
+    ("k560b", @[32, 32]),
   ]:
     test name:
       let music = parse(readFile(Scores / name & ".ly")).music
