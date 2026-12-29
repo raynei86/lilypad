@@ -305,6 +305,8 @@ proc toMusicXml*(score: seq[Music]): string =
   writer.setTime(TimeSignature(beats: 4, unit: 4))
   writer.setClef("treble")
 
+  # Of several keys or pickups in a row, LilyPond only takes the first.
+  var hasNewKey = false
   var before = Note()
   for i, item in score:
     case item.kind
@@ -319,13 +321,18 @@ proc toMusicXml*(score: seq[Music]): string =
         )
       writer.addNote(heads, item.note.duration)
       before = item.note
+      hasNewKey = false
     of mkRest:
       writer.addRest(item.rest)
       before = Note()
+      hasNewKey = false
     of mkPartial:
-      writer.pickup = writer.length(item.partial)
+      if writer.pickup == 0:
+        writer.pickup = writer.length(item.partial)
     of mkKey:
-      writer.setKey(item.key)
+      if not hasNewKey:
+        writer.setKey(item.key)
+        hasNewKey = true
     of mkTime:
       writer.setTime(item.time)
     of mkClef:

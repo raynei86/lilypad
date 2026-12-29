@@ -245,6 +245,11 @@ suite "pickups":
     checkFails "{ c'1 \\partial 2 d'4 \\time 3/4 e'4 f'2. }",
       "bar 2: a time signature within a bar is not supported yet"
 
+  test "of two in a row, the first counts":
+    check bars("{ \\partial 4 \\partial 2 c'4 d'1 }") == @["C4/quarter", "D4/whole"]
+    check bars("{ c'2 \\partial 4 \\partial 8 d'4 e'1 }") ==
+      @["C4/half D4/quarter", "E4/whole"]
+
   test "one without notes after it adds no bar":
     check bars("{ c'1 \\partial 4 }") == @["C4/whole"]
 
@@ -276,6 +281,17 @@ suite "keys and clefs":
     check attributes("{ c'1 \\key bes \\major c' }", "key") ==
       @["1: 0 major", "2: -2 major"]
     check attributes("{ c'2 \\clef alto c' }", "clef") == @["1: G 2", "1: C 3"]
+
+  test "of two keys in a row, the first counts":
+    check attributes("{ \\key f \\major \\key g \\major c'1 }", "key") ==
+      @["1: -1 major"]
+    check attributes(
+      "{ c'1 \\key f \\major \\key g \\major c' \\key d \\major c' }", "key"
+    ) == @["1: 0 major", "2: -1 major", "3: 2 major"]
+
+  test "of two time signatures or clefs in a row, the last counts":
+    check attributes("{ \\time 3/4 \\time 2/4 c'2 }", "time") == @["1: 2 4"]
+    check attributes("{ \\clef alto \\clef bass c'2 }", "clef") == @["1: F 4"]
 
   test "a change at the end is left out":
     check attributes("{ c'1 \\key d \\major }", "key") == @["1: 0 major"]
