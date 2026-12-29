@@ -10,6 +10,8 @@ nim check src/lilypad.nim    # look for compile errors in all of src, without bu
 nimble build                 # build ./lilypad
 nimble test                  # run every tests/t*.nim
 nim c -r tests/tlexer.nim    # run one test file
+nimble lint                  # look for unused code, inconsistent names and broken project rules
+nimble format                # format all Nim files with nph
 ./lilypad --tokens score.ly  # see what the lexer makes of a file
 ./lilypad --tree score.ly    # see what the parser makes of it
 ```
@@ -22,7 +24,15 @@ instead of stopping at the first.
 - It succeeds despite hints and warnings, so read those too. They point out unused imports and
   variables. `--hints:off` hides the unused variables.
 
-Code has to work with Nim 2.2.10. Nimble may use a newer version than the `nim` on your `PATH`.
+Run `nimble format` and `nimble lint` before every commit. CI checks both.
+
+- `nimble format` needs [nph 0.7.0](https://github.com/arnetheduck/nph/releases/tag/v0.7.0) on your
+  `PATH`. Other versions may format differently.
+- If `nimble lint` can't find the `lint` package, run `nimble refresh`. The project's own rules are in
+  `linter.nim`.
+
+Code has to work with Nim 2.2.10. CI runs the tests with 2.2.16 and 2.4.4. Nimble may use a newer
+version than the `nim` on your `PATH`.
 
 ## Layout
 
