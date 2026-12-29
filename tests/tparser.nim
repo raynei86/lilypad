@@ -1,6 +1,6 @@
-import std/strutils
+import std/[sequtils, strutils]
 import unittest2
-import lilypad/[lexer, music, parser]
+import lilypad/[commands, lexer, music, parser]
 
 proc parsed(source: string): string =
   parse(source).music.join(" ")
@@ -374,6 +374,16 @@ suite "unknown commands":
     ]:
       check parsed("{ " & command & " c4 }") == "{ c4 }"
       check warnings("{ " & command & " c4 }").len == 1
+
+  test "its warning names the command":
+    let warnings = parse("{ \\tuplet 3/2 { c8 d e( } }").warnings
+    check warnings.mapIt(it.command) == @["tuplet", ""]
+
+  test "some change the notes or bars":
+    for command in ["transpose", "tuplet", "repeat", "grace", "chordmode", "cadenzaOn"]:
+      check command.changesMusic
+    for command in ["", "stemUp", "tempo", "bar", "tag", "lyricmode"]:
+      check not command.changesMusic
 
   test "music it wraps is kept":
     check parsed("{ \\repeat volta 2 { c4 } }") == "{ { c4 } }"

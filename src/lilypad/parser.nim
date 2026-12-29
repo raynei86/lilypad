@@ -8,6 +8,7 @@ type
   Warning* = object ## Something in the source that was skipped.
     line*, col*: int ## Where it first appears.
     message*: string
+    command*: string ## The name of the command, if that is what was skipped.
     count*: int ## How often it appears.
 
   ParsedSource* = object
@@ -64,7 +65,12 @@ proc failUnexpected(parser: Parser) {.noreturn.} =
     parser.fail("unexpected " & $token.kind)
 
 proc warnSkipped(parser: var Parser, token: Token, what: string) =
-  let warning = Warning(line: token.line, col: token.col, message: "skipped " & what)
+  let warning = Warning(
+    line: token.line,
+    col: token.col,
+    message: "skipped " & what,
+    command: if token.kind == tkCommand: token.text else: "",
+  )
   inc parser.warnings.mgetOrPut(warning.message, warning).count
 
 proc parseNumber(parser: var Parser): int =

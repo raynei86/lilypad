@@ -101,6 +101,18 @@ const
     "lyricmode", "lyrics", "lyricsto",
   ]
 
+  # Commands that change the pitches, the lengths or barlines, and which notes are played. LilyPond
+  # has others that can do so, but only in rare cases.
+  MusicChanges = splitWhitespace(
+    "dropNote harmonicByFret harmonicByRatio inversion invertChords modalInversion " &
+      "modalTranspose raiseNote reduceChords resetRelativeOctave retrograde transpose " &
+      "cadenzaOn featherDurations measure measureRemainder polymetric premeasure " &
+      "scaleDurations senzaMisura setMeasureLengthFromHere shiftDurations times tuplet " &
+      "acciaccatura addQuote afterGrace appendToTag applyMusic appoggiatura chordmode " &
+      "drummode drums grace incipit keepWithTag musicMap parallelMusic pushToTag " &
+      "removeWithTag repeat replaceWithTag slashedGrace void"
+  )
+
   Arguments = block:
     var table: Table[string, seq[Argument]]
     for (names, arguments) in ArgumentTable:
@@ -130,3 +142,7 @@ func isMarkupCommand*(command: string): bool =
 
 func markupArguments*(command: string): tuple[values, texts: int] =
   MarkupArguments.getOrDefault(command)
+
+func changesMusic*(command: string): bool =
+  ## Whether the notes or bars are wrong once this command is skipped.
+  command in MusicChanges
