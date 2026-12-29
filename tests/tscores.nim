@@ -2,7 +2,7 @@
 
 import std/[os, sequtils, strutils]
 import unittest2
-import lilypad/[lexer, music, parser]
+import lilypad/[commands, lexer, music, musicxml, parser, voice]
 
 const Scores = currentSourcePath.parentDir / "scores"
 
@@ -77,6 +77,23 @@ suite "parsing one voice from a real score":
 
   test "the soprano of Bach's fugue, which ends in a chord":
     check parseVariable("wtk1-fugue1", "soprane", "alt =").countNotes == 240
+
+suite "converting whole scores with one voice":
+  # LilyPond has the same number of bars.
+  for (name, bars) in [
+    ("AveMaria", @[41]), ("BistDuBeiMir", @[45]), ("k560b", @[32, 32])
+  ]:
+    test name:
+      let music = parse(readFile(Scores / name & ".ly")).music
+      check scores(music).mapIt(it.toMusicXml.count("<measure ")) == bars
+
+  # Once these commands are supported, move the scores to the list above.
+  for (name, command) in [
+    ("Arban_first", "transpose"), ("CavalliniNo3", "repeat"), ("bwv1013", "repeat")
+  ]:
+    test name & " needs \\" & command:
+      let warnings = parse(readFile(Scores / name & ".ly")).warnings
+      check warnings.filterIt(it.command.changesMusic).mapIt(it.command) == @[command]
 
 suite "parsing whole scores with several voices":
   # Once simultaneous music is supported, these should parse to the end.

@@ -1,0 +1,337 @@
+## Writes a score as MusicXML 4.0, with a single part and voice.
+##
+## LilyPond lets notes run over a barline, but in MusicXML each bar has to add up. So this divides
+## the music into bars and splits notes where needed.
+
+import std/[bitops, rationals, sequtils, strutils, xmltree]
+import ./[music, voice]
+
+const
+  Header =
+    xmlHeader & """
+<!DOCTYPE score-partwise PUBLIC "-//Recordare//DTD MusicXML 4.0 Partwise//EN" "http://www.musicxml.org/dtds/partwise.dtd">
+"""
+  # Lengths are counted in 1024th notes, the shortest that MusicXML has.
+  WholeNote = 1024
+  MaxDots = 10 # with more, a length cannot be a number of 1024th notes
+  # Each is twice as long as the one before.
+  NoteTypes = [
+    "1024th", "512th", "256th", "128th", "64th", "32nd", "16th", "eighth", "quarter",
+    "half", "whole", "breve", "long", "maxima",
+  ]
+  MiddleOctave = 4 ## Where MusicXML has `c'`.
+
+type
+  Attribute = enum ## In the order in which MusicXML wants them.
+    atDivisions
+    atKey
+    atTime
+    atClef
+
+  Writer = object
+    part: XmlNode
+    bar: XmlNode ## The current bar, or nil before the first one.
+    number: int ## The number of that bar.
+    left: int ## What is left of it.
+    pickup: bool ## Whether `\partial` said how long it is.
+    fullBar: int ## The length that the time signature asks for.
+    attributes: array[Attribute, XmlNode] ## Changes to write before the next note.
+
+  Head = object ## One of the notes in a chord.
+    pitch: Pitch
+    tiedBefore, tiedAfter: bool
+
+func element(tag: string, children: varargs[XmlNode]): XmlNode =
+  newXmlTree(tag, children)
+
+func element(tag, text: string): XmlNode =
+  newXmlTree(tag, [newText(text)])
+
+func element(tag: string, number: int): XmlNode =
+  element(tag, $number)
+
+func withAttributes(
+    node: XmlNode, attributes: varargs[tuple[key, val: string]]
+): XmlNode =
+  node.attrs = attributes.toXmlAttributes
+  node
+
+proc fail(writer: Writer, message: string) {.noreturn.} =
+  let number =
+    if writer.left > 0:
+      writer.number
+    else:
+      writer.number + 1
+  raise newException(ExportError, "bar " & $number & ": " & message)
+
+proc length(writer: Writer, duration: Duration): int =
+  var length = 0 // 1
+  if duration.dots <= MaxDots:
+    let undotted =
+      if duration.log < 0:
+        (1 shl -duration.log) // 1
+      else:
+        1 // (1 shl duration.log)
+    # Each dot adds half of what the one before it did.
+    let dotted = ((2 shl duration.dots) - 1) // (1 shl duration.dots)
+    length = undotted * dotted * duration.factor * WholeNote
+  if length.den != 1 or length.num == 0:
+    writer.fail("the length " & $duration & " is not supported yet")
+  result = length.num
+
+iterator noteLengths(length: int): tuple[noteType: string, dots, length: int] =
+  ## The notes that add up to a length, starting with the longest.
+  var left = length
+  while left > 0:
+    let longest = min(fastLog2(left), NoteTypes.high)
+    var note = (noteType: NoteTypes[longest], dots: 0, length: 1 shl longest)
+    var dot = note.length div 2
+    while dot > 0 and left - note.length >= dot:
+      note.length += dot
+      inc note.dots
+      dot = dot div 2
+    yield note
+    left -= note.length
+
+proc startBar(writer: var Writer, length: int) =
+  inc writer.number
+  writer.bar = element("measure").withAttributes({"number": $writer.number})
+  writer.part.add writer.bar
+  writer.left = length
+  writer.pickup = false
+
+proc writeAttributes(writer: var Writer) =
+  let changes = element("attributes")
+  for change in writer.attributes.mitems:
+    if not change.isNil:
+      changes.add change
+      change = nil
+  if changes.len > 0:
+    writer.bar.add changes
+
+iterator bars(writer: var Writer, duration: Duration): tuple[length: int, full: bool] =
+  ## Goes on for a duration and gives the part of it in each bar, and whether that is all there is
+  ## in the bar.
+  var left = writer.length(duration)
+  while left > 0:
+    if writer.left == 0:
+      writer.startBar(writer.fullBar)
+    let length = min(left, writer.left)
+    let full = writer.bar.len == 0 and length == writer.left
+    writer.writeAttributes()
+    yield (length, full)
+    writer.left -= length
+    left -= length
+
+proc addNote(writer: var Writer, heads: seq[Head], duration: Duration) =
+  var left = writer.length(duration)
+  var isFirst = true
+  for (inBar, _) in writer.bars(duration):
+    for (noteType, dots, length) in noteLengths(inBar):
+      left -= length
+      for i, head in heads:
+        let octave = head.pitch.octave + MiddleOctave - 1
+        if octave notin 0 .. 9:
+          writer.fail("MusicXML has no octave for the note " & $head.pitch)
+        let note = element("note")
+        if i > 0:
+          note.add element("chord")
+        let pitch = element("pitch", element("step", toUpperAscii($head.pitch.step)))
+        if head.pitch.alter != 0:
+          pitch.add element("alter", head.pitch.alter)
+        pitch.add element("octave", octave)
+        note.add pitch
+        note.add element("duration", length)
+        # `tie` is for the sound and `tied` for the looks.
+        var ties: seq[string]
+        if head.tiedBefore or not isFirst:
+          ties.add "stop"
+        if head.tiedAfter or left > 0:
+          ties.add "start"
+        for tie in ties:
+          note.add element("tie").withAttributes({"type": tie})
+        note.add element("type", noteType)
+        for _ in 1 .. dots:
+          note.add element("dot")
+        if ties.len > 0:
+          note.add element(
+            "notations", ties.mapIt(element("tied").withAttributes({"type": it}))
+          )
+        writer.bar.add note
+      isFirst = false
+
+proc addRest(writer: var Writer, rest: Rest) =
+  for (inBar, full) in writer.bars(rest.duration):
+    if full and rest.kind == rkFullMeasure:
+      writer.bar.add element(
+        "note",
+        element("rest").withAttributes({"measure": "yes"}),
+        element("duration", inBar),
+      )
+    else:
+      for (noteType, dots, length) in noteLengths(inBar):
+        let note = element(
+          "note",
+          element("rest"),
+          element("duration", length),
+          element("type", noteType),
+        )
+        for _ in 1 .. dots:
+          note.add element("dot")
+        if rest.kind in {rkSpacer, rkSkip}:
+          note.attrs = {"print-object": "no"}.toXmlAttributes
+        writer.bar.add note
+
+proc startPickup(writer: var Writer, duration: Duration) =
+  ## Ends the current bar after `duration`, or makes the next one that long.
+  let length = writer.length(duration)
+  let isFirst = writer.bar.isNil
+  if writer.left == 0:
+    writer.startBar(length)
+  writer.left = length
+  writer.pickup = true
+  if isFirst:
+    writer.number = 0
+    writer.bar.attrs = {"number": "0", "implicit": "yes"}.toXmlAttributes
+
+proc setKey(writer: var Writer, key: Key) =
+  # Counted in fifths from C major, where each one adds a sharp or takes away a flat.
+  let step =
+    case key.tonic.step
+    of stepF: -1
+    of stepC: 0
+    of stepG: 1
+    of stepD: 2
+    of stepA: 3
+    of stepE: 4
+    of stepB: 5
+  let mode =
+    case key.mode
+    of "lydian": 1
+    of "mixolydian": -1
+    of "dorian": -2
+    of "minor", "aeolian": -3
+    of "phrygian": -4
+    of "locrian": -5
+    else: 0
+  writer.attributes[atKey] = element(
+    "key",
+    element("fifths", step + 7 * key.tonic.alter + mode),
+    element("mode", key.mode),
+  )
+
+proc setTime(writer: var Writer, time: TimeSignature) =
+  if writer.left > 0 and not writer.pickup:
+    writer.fail("a time signature within a bar is not supported yet")
+  let length = WholeNote * time.beats
+  if length == 0 or length mod time.unit != 0:
+    writer.fail(
+      "the time signature " & $time.beats & "/" & $time.unit & " is not supported yet"
+    )
+  writer.fullBar = length div time.unit
+  writer.attributes[atTime] =
+    element("time", element("beats", time.beats), element("beat-type", time.unit))
+
+proc setClef(writer: var Writer, name: string) =
+  ## Takes names such as `bass` or, for one octave lower, `bass_8`.
+  let base = name.split({'_', '^'})[0]
+  let (sign, line) =
+    case base
+    of "treble", "violin", "G", "G2":
+      ("G", 2)
+    of "french":
+      ("G", 1)
+    of "soprano":
+      ("C", 1)
+    of "mezzosoprano":
+      ("C", 2)
+    of "alto", "C":
+      ("C", 3)
+    of "tenor":
+      ("C", 4)
+    of "baritone":
+      ("C", 5)
+    of "varbaritone", "baritonevarF":
+      ("F", 3)
+    of "bass", "F":
+      ("F", 4)
+    of "subbass":
+      ("F", 5)
+    else:
+      ("", 0)
+  let octaves =
+    # The number may be in brackets, which only changes how it looks.
+    case name[base.len ..^ 1].multiReplace(("(", ""), (")", ""), ("[", ""), ("]", ""))
+    of "": 0
+    of "_8": -1
+    of "^8": 1
+    of "_15": -2
+    of "^15": 2
+    else: int.high
+  if sign == "" or octaves == int.high:
+    writer.fail("the clef " & name & " is not supported yet")
+  let clef = element("clef", element("sign", sign), element("line", line))
+  if octaves != 0:
+    clef.add element("clef-octave-change", octaves)
+  writer.attributes[atClef] = clef
+
+func hasSound(note: Note, pitch: Pitch): bool =
+  ## Whether a note or chord contains this key of the piano.
+  func semitones(pitch: Pitch): int =
+    const Steps: array[Step, int] = [0, 2, 4, 5, 7, 9, 11]
+    12 * pitch.octave + Steps[pitch.step] + pitch.alter
+
+  note.pitches.anyIt(it.semitones == pitch.semitones)
+
+func noteAfter(score: seq[Music], index: int): Note =
+  ## The next note or chord. Has no pitches if a rest or nothing follows.
+  for i in index + 1 ..< score.len:
+    case score[i].kind
+    of mkNote:
+      return score[i].note
+    of mkRest:
+      return Note()
+    else:
+      discard
+
+proc toMusicXml*(score: seq[Music]): string =
+  ## Converts one of the `scores` in a file. Raises `ExportError` if it contains something that is
+  ## not supported yet.
+  var writer = Writer(part: element("part").withAttributes({"id": "P1"}))
+  writer.attributes[atDivisions] = element("divisions", WholeNote div 4)
+  # LilyPond begins with these unless the score says otherwise.
+  writer.setKey(Key(tonic: Pitch(step: stepC), mode: "major"))
+  writer.setTime(TimeSignature(beats: 4, unit: 4))
+  writer.setClef("treble")
+
+  var before = Note()
+  for i, item in score:
+    case item.kind
+    of mkNote:
+      let after = score.noteAfter(i)
+      var heads: seq[Head]
+      for pitch in item.note.pitches:
+        heads.add Head(
+          pitch: pitch,
+          tiedBefore: before.tied and before.hasSound(pitch),
+          tiedAfter: item.note.tied and after.hasSound(pitch),
+        )
+      writer.addNote(heads, item.note.duration)
+      before = item.note
+    of mkRest:
+      writer.addRest(item.rest)
+      before = Note()
+    of mkPartial:
+      writer.startPickup(item.partial)
+    of mkKey:
+      writer.setKey(item.key)
+    of mkTime:
+      writer.setTime(item.time)
+    of mkClef:
+      writer.setClef(item.clef)
+    of mkEmptyChord, Blocks:
+      raiseAssert "a score has no blocks and no empty chords"
+
+  let parts = element("score-part", element("part-name")).withAttributes({"id": "P1"})
+  let document = element("score-partwise", element("part-list", parts), writer.part)
+  result = Header & $document.withAttributes({"version": "4.0"}) & "\n"
