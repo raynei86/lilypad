@@ -18,6 +18,7 @@ type
       ## Whether this is played again somewhere else in the bar. Then there is no way to tell where
       ## the bars begin.
     hasSigns: bool ## Whether this is inside of a `\repeat volta`.
+    unfoldsAll: bool ## Whether this is inside of `\unfoldRepeats`.
     keepsTime: bool ## Whether a time signature is not allowed here.
 
 const
@@ -51,6 +52,9 @@ const
     @[@["", ""], @["", "", ""], @["1,2", "3"], @["2", "1,3"]],
     @[@["", ""], @["", "", ""], @["1,3", "2", "4"], @["1,3", "2,4"], @["1", "2,3", "4"]],
   ]
+  # What may follow a note without changing how it is read.
+  Marks =
+    ["", "\\fermata", "\\p\\<", "-\\tweak color #red -.", "^\\markup \\bold \"a\""]
   # A variable that the music uses, and its length.
   Melody* = "melody = { d8 f4. 4 }"
   MelodyLength = 3 // 4
@@ -128,10 +132,18 @@ proc fullRest(composer: var Composer): string =
 
 proc items(composer: var Composer, mode: Mode, depth, count: int): seq[string]
 
-proc repeat(composer: var Composer, mode: Mode, depth: int): string =
+proc numbers(composer: var Composer, text: string): string =
+  ## Writes `1,3` in Scheme at times.
+  result = text
+  if composer.chance(20):
+    result = "#'(" & text.replace(",", " ") & ")"
+
+proc repeat(composer: var Composer, mode: Mode, depth: int, isShort = false): string =
+  ## With `isShort`, there is a single short note and then endings, all marked by signs.
   let outside = composer
   # LilyPond can put signs inside of signs, but MusicXML cannot.
-  let unfolds = composer.hasSigns or composer.chance(40)
+  let unfolds =
+    composer.unfoldsAll or composer.hasSigns or (not isShort and composer.chance(40))
   let count = composer.rand.rand(
     if unfolds:
       0 .. 3
@@ -145,12 +157,17 @@ proc repeat(composer: var Composer, mode: Mode, depth: int): string =
     composer.hasSigns = true
 
   let start = composer.elapsed
-  let inside =
-    @[composer.note(mode)] & composer.items(mode, depth + 1, composer.rand.rand(0 .. 5))
+  var inside: seq[string]
+  if isShort:
+    inside.add "d16"
+    composer.move(1 // 16)
+  else:
+    inside.add composer.note(mode)
+    inside.add composer.items(mode, depth + 1, composer.rand.rand(0 .. 5))
   var length = (composer.elapsed - start) * times.toRational
 
   var endings: seq[string]
-  if composer.chance(60):
+  if isShort or composer.chance(60):
     let numbers = composer.rand.sample(Endings[times - 1])
     let before = composer
     for i, number in numbers:
@@ -158,14 +175,16 @@ proc repeat(composer: var Composer, mode: Mode, depth: int): string =
       composer.position = before.position
       composer.elapsed = before.elapsed
       composer.keepsTime = before.keepsTime or i < numbers.high
-      let ending =
-        @[composer.note(mode)] &
-        composer.items(mode, depth + 1, composer.rand.rand(0 .. 2))
+      # No signs can say that an ending without notes comes first, but not for the first time.
+      var ending: seq[string]
+      if composer.chance(85) or (i == 0 and number in ["2", "1,3"]):
+        ending.add composer.note(mode)
+        ending.add composer.items(mode, depth + 1, composer.rand.rand(0 .. 2))
       let volta =
         if number == "":
           ""
         else:
-          "\\volta " & number & " "
+          "\\volta " & composer.numbers(number) & " "
       endings.add volta & "{ " & ending.join(" ") & " }"
       let plays =
         if number != "":
@@ -184,16 +203,25 @@ proc repeat(composer: var Composer, mode: Mode, depth: int): string =
     composer.elapsed = outside.elapsed
     composer.move(length)
 
-  result = "\\repeat " & (if unfolds: "unfold " else: "volta ") & $count & " { "
-  result.add inside.join(" ")
+  let hasVolta = not unfolds or (composer.unfoldsAll and composer.chance(70))
+  result = "\\repeat " & (if hasVolta: "volta " else: "unfold ")
+  result.add (if composer.chance(20): "#" else: "") & $count & " "
   let alternative = " \\alternative { " & endings.join(" ") & " }"
-  if endings.len == 0:
-    result.add " }"
-  elif composer.chance(50) or inside[^1].startsWith("\\repeat"):
-    # Inside of the braces, it would belong to the repeat before it.
-    result.add " }" & alternative
+  if inside.len == 1 and composer.chance(60):
+    result.add inside[0] & composer.rand.sample(Marks)
+    if composer.chance(30):
+      result.add " ~"
+    if endings.len > 0:
+      result.add alternative
   else:
-    result.add alternative & " }"
+    result.add "{ " & inside.join(" ")
+    if endings.len == 0:
+      result.add " }"
+    elif composer.chance(50) or inside[^1].startsWith("\\repeat"):
+      # Inside of the braces, it would belong to the repeat before it.
+      result.add " }" & alternative
+    else:
+      result.add alternative & " }"
 
 proc sequence(composer: var Composer, mode: Mode, depth: int): string =
   ## Braces, with or without a command that changes the octaves.
@@ -216,6 +244,13 @@ proc sequence(composer: var Composer, mode: Mode, depth: int): string =
     discard
   let music = composer.items(inner, depth + 1, composer.rand.rand(1 .. 5))
   result = prefix & "{ " & music.join(" ") & " }"
+
+proc unfoldRepeats(composer: var Composer, mode: Mode, depth: int): string =
+  let outside = composer.unfoldsAll
+  composer.unfoldsAll = true
+  result = "\\unfoldRepeats " & composer.rand.sample(["", "volta ", "tremolo,volta "])
+  result.add composer.sequence(mode, depth)
+  composer.unfoldsAll = outside
 
 proc item(composer: var Composer, mode: Mode, depth: int): string =
   ## The next piece of music. Empty if what we picked is not possible here.
@@ -268,6 +303,9 @@ proc item(composer: var Composer, mode: Mode, depth: int): string =
   of 93 .. 96:
     if depth < MaxDepth:
       result = composer.repeat(mode, depth)
+  of 97:
+    if depth < MaxDepth:
+      result = composer.unfoldRepeats(mode, depth)
   else:
     if depth < MaxDepth:
       result = composer.sequence(mode, depth)
@@ -284,16 +322,20 @@ proc randomScore*(rand: var Rand): string =
   var music: seq[string]
   if composer.chance(50):
     music.add composer.time
+  let mode = composer.rand.sample([moRelative, moRelative, moFixed, moAbsolute])
   if composer.bar > 1 // 2 and composer.chance(50):
     music.add "\\partial 2 e4"
     if composer.chance(50): # still in the pickup, so this does not begin a bar
       music.add composer.time
-    music.add "d4"
+    if composer.chance(50):
+      composer.position = -1 // 4
+      music.add composer.repeat(mode, 0, isShort = true)
+    else:
+      music.add "d4"
   else:
     music.add "e4"
     composer.move(1 // 4)
 
-  let mode = composer.rand.sample([moRelative, moRelative, moFixed, moAbsolute])
   music.add composer.items(mode, 0, composer.rand.rand(8 .. 25))
   if composer.chance(40): # without a note after them, these do nothing
     music.add composer.rand.sample(["\\partial 4", "\\key d \\major"])

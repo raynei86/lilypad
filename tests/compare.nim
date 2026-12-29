@@ -206,29 +206,33 @@ func played(measures: seq[Measure]): seq[Event] =
   ## All notes and rests in the order that the signs ask for.
   var now = 0 // 1
   var i, start = 0
-  var pass = 1
+  var pass, times = 1 # of the current repeat
   while i < measures.len:
     let measure = measures[i]
     if measure.startsRepeat and i != start:
       start = i
       pass = 1
+      times = 1
+    var goesBack = false
     if measure.ending.len > 0 and pass notin measure.ending:
       while not measures[i].endsEnding:
         inc i
-      inc i
+      times = max(times, measures[i].goesBack)
+      # If no ending is for this time, it has no notes.
+      let isLast = i == measures.high or measures[i + 1].ending.len == 0
+      goesBack = isLast and pass < times
     else:
       for event in measure.events:
         result.add event
         result[^1].at += now - measure.at
       now += measure.length
-      if pass < measure.goesBack:
-        inc pass
-        i = start
-      else:
-        inc i
-        if measure.goesBack > 0:
-          start = i
-          pass = 1
+      times = max(times, measure.goesBack)
+      goesBack = pass < measure.goesBack
+    if goesBack:
+      inc pass
+      i = start
+    else:
+      inc i
 
 func sound(events: seq[Event]): seq[tuple[at, until: Moment, pitches: seq[string]]] =
   ## What sounds when. Barlines are at other places once a repeat is written out, and then notes are
@@ -267,8 +271,9 @@ proc differences(measures: seq[Measure], log, unfolded: Log): seq[string] =
     if at != until:
       result.add where & "missing or not as long as " & $event.length
     else:
+      # LilyPond counts a pickup as part of the bar after it.
       if found[0].bar != event.bar and
-          not (found[0].bar == 0 and event.position < 0 // 1):
+          not (found[0].bar == event.bar - 1 and event.position < 0 // 1):
         result.add where & "in bar " & $found[0].bar & " instead of " & $event.bar
       if found.anyIt(it.isHidden != event.isHidden):
         result.add where & "should " & (if event.isHidden: "not " else: "") & "show"
@@ -284,10 +289,10 @@ proc differences(measures: seq[Measure], log, unfolded: Log): seq[string] =
           marks.add (event.at, event.pitch & "~")
 
     if event.position >= 0 // 1: # not in a pickup
-      # Later endings begin in the middle of a bar that is not there.
+      # After an ending that goes back, a bar can begin in the middle.
       var barStart = event.at - event.position
       for mark in log.marks:
-        if mark.text[0] == '[' and mark.at <= event.at:
+        if mark.text[0] in {'[', ':'} and mark.at <= event.at:
           barStart = max(barStart, mark.at)
       if not measures.anyIt(it.at == barStart):
         result.add where & "no barline at " & $barStart
