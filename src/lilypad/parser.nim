@@ -26,6 +26,7 @@ type
     savedLanguages: seq[Language]
     variables: Table[string, Music]
     otherVariables: HashSet[string] ## Those that do not hold music.
+    musicFunctions: HashSet[string] ## Those of them that can change the notes.
     warnings: OrderedTable[string, Warning] ## By message.
     trillHasPitch: bool ## Whether the next `\startTrillSpan` comes with a second pitch.
 
@@ -571,7 +572,13 @@ proc parseCommand(parser: var Parser, items: var seq[Music]) =
     parser.parseLanguage()
   else:
     let name = "\\" & command.text
-    let unsupported = if command.text.changesMusic: name else: ""
+    let unsupported =
+      if command.text in parser.musicFunctions:
+        "the music function " & name
+      elif command.text.changesMusic:
+        name
+      else:
+        ""
     parser.warnSkipped(command, "unknown command " & name, unsupported)
     parser.skipArguments(command)
     if command.text == "pitchedTrill":
@@ -642,6 +649,13 @@ proc valueGoesOn(parser: Parser, skipped: Token): bool =
   else:
     result = skipped.text.needsMusic or parser.token.line == parser.last.line
 
+func returnsMusic(value: Token): bool =
+  ## Whether a value is a Scheme function whose result can be music.
+  value.kind == tkScheme and "define-event-function" notin value.text and (
+    "define-music-function" in value.text or "define-scheme-function" in value.text or
+    "#{" in value.text
+  )
+
 proc parseAssignment(parser: var Parser) =
   ## Reads `name = value`. Only music is kept.
   let name = parser.token.text
@@ -649,6 +663,10 @@ proc parseAssignment(parser: var Parser) =
   if parser.token.kind != tkEquals:
     parser.fail("expected = after " & name)
   parser.advance()
+  if parser.token.returnsMusic:
+    parser.musicFunctions.incl name
+  else:
+    parser.musicFunctions.excl name
   var items: seq[Music]
   if parser.token.kind in {tkInt, tkReal, tkDash, tkString, tkScheme} or
       (parser.token.kind == tkWord and not parser.atNote):

@@ -396,6 +396,20 @@ suite "unknown commands":
     ).len == 0
     check parsed("{ \\set Timing.measureLength = #3/4 c4 }") == "{ c4 }"
 
+  test "so do functions that the file defines, if they are used":
+    let triplet =
+      "triplet = #(define-music-function (m) (ly:music?) #{ \\tuplet 3/2 $m #})\n"
+    check unsupported(triplet & "{ \\triplet { c8 d e } }") ==
+      @["the music function \\triplet"]
+    check unsupported(triplet & "{ c8 d e }").len == 0
+    check unsupported(triplet & "triplet = #3 { \\triplet c8 }").len == 0
+
+  test "other values in Scheme do not":
+    check unsupported("red = #(rgb-color 1 0 0) { \\red c4 }").len == 0
+    check unsupported(
+      "dolce = #(define-event-function () () #{ ^\\markup \"dolce\" #}) { c4\\dolce }"
+    ).len == 0
+
   test "some change the notes or bars":
     for command in [
       "transpose", "tuplet", "repeat", "grace", "chordmode", "cadenzaOn", "include",
