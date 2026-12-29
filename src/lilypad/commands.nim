@@ -106,8 +106,8 @@ const
   MusicChanges = splitWhitespace(
     "dropNote harmonicByFret harmonicByRatio inversion invertChords modalInversion " &
       "modalTranspose raiseNote reduceChords resetRelativeOctave retrograde transpose " &
-      "cadenzaOn featherDurations measure measureRemainder polymetric premeasure " &
-      "scaleDurations senzaMisura setMeasureLengthFromHere shiftDurations times tuplet " &
+      "cadenzaOn compoundMeter featherDurations measure measureRemainder polymetric premeasure " &
+      "scaleDurations senzaMisura setMeasureLengthFromHere shiftDurations timeAbbrev times tuplet " &
       "acciaccatura addQuote afterGrace appendToTag applyMusic appoggiatura chordmode " &
       "drummode drums grace incipit include keepWithTag musicMap parallelMusic pushToTag " &
       "removeWithTag repeat replaceWithTag slashedGrace void"

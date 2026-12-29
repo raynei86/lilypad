@@ -381,7 +381,8 @@ suite "unknown commands":
 
   test "some change the notes or bars":
     for command in [
-      "transpose", "tuplet", "repeat", "grace", "chordmode", "cadenzaOn", "include"
+      "transpose", "tuplet", "repeat", "grace", "chordmode", "cadenzaOn", "include",
+      "timeAbbrev", "compoundMeter",
     ]:
       check command.changesMusic
     for command in ["", "stemUp", "tempo", "bar", "tag", "lyricmode"]:
