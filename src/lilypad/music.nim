@@ -2,7 +2,7 @@
 ##
 ## Everything stays as written. Octaves in particular are not worked out: inside `\relative` they
 ## depend on the notes before, and for a variable also on where it is used. The same goes for the
-## pitch of a bare duration.
+## pitch of a bare duration. The `voice` module works them out, using the same types.
 
 import std/[options, rationals, strutils]
 

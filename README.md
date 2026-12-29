@@ -2,7 +2,21 @@
 
 A command-line tool to turn LilyPond files into MusicXML.
 
-It can't convert anything yet. So far it can read files with a single voice, including chords.
+So far it converts scores with a single voice: notes, chords, rests, ties, keys, time signatures,
+clefs and pickups. It leaves out everything else, such as slurs, dynamics, lyrics and titles, and
+prints a warning for most of it.
+
+It stops at simultaneous music (`<< >>`) and at commands that would change the notes, such as
+`\transpose`, `\tuplet`, `\repeat` and `\grace`. Those are not supported yet.
+
+## Usage
+
+```sh
+lilypad score.ly
+```
+
+This writes `score.musicxml` to the current directory. If there are more scores in the file, they go
+to `score-1.musicxml`, `score-2.musicxml` and so on. Files that already exist are replaced.
 
 ## Installation
 
@@ -25,11 +39,7 @@ nimble build
 
 This leaves the binary in the project directory, so run it as `./lilypad`.
 
-To check that it works, print the music in a LilyPond file as lilypad reads it:
-
-```sh
-lilypad --tree score.ly
-```
+To check that it works, run `lilypad --help`.
 
 ## AI statement
 This project is heavily AI assisted.

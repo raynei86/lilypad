@@ -1,7 +1,7 @@
 # Working on lilypad
 
-A Nim command-line tool to turn LilyPond files into MusicXML. The lexer is done. The
-parser reads a single voice, including chords. The MusicXML output doesn't exist yet.
+A Nim command-line tool to turn LilyPond files into MusicXML. The lexer is done. The parser and the
+MusicXML output support a single voice, including chords.
 
 ## Commands
 
@@ -12,6 +12,7 @@ nimble test                  # run every tests/t*.nim
 nim c -r tests/tlexer.nim    # run one test file
 nimble lint                  # look for unused code, inconsistent names and broken project rules
 nimble format                # format all Nim files with nph
+./lilypad score.ly           # write score.musicxml to the current directory
 ./lilypad --tokens score.ly  # see what the lexer makes of a file
 ./lilypad --tree score.ly    # see what the parser makes of it
 ```
@@ -39,11 +40,15 @@ newer version than the `nim` on your `PATH`.
 - `src/lilypad.nim`: command-line arguments and error messages
 - `src/lilypad/lexer.nim`: source text to tokens
 - `src/lilypad/parser.nim`: tokens to music, with warnings for what it skipped
-- `src/lilypad/commands.nim`: the arguments of the commands that the parser skips
-- `src/lilypad/music.nim`: the types for that music, which the export will use too
+- `src/lilypad/commands.nim`: the arguments of the commands that the parser skips, and which of them
+  change the notes
+- `src/lilypad/music.nim`: the types for that music, which the export uses too
 - `src/lilypad/notenames.nim`: note names in Dutch, English and German
-- `tests/tlexer.nim`, `tests/tparser.nim`, `tests/tcli.nim`: tests for each part
-- `tests/tscores.nim`: runs the lexer and parser over the real scores in `tests/scores`
+- `src/lilypad/voice.nim`: music to scores, as flat lists of notes with their real pitches
+- `src/lilypad/musicxml.nim`: a score to MusicXML, divided into bars
+- `tests/tlexer.nim`, `tests/tparser.nim`, `tests/tvoice.nim`, `tests/tmusicxml.nim`,
+  `tests/tcli.nim`: tests for each part
+- `tests/tscores.nim`: runs all of it over the real scores in `tests/scores`
 
 ## Rules
 
@@ -63,8 +68,13 @@ newer version than the `nim` on your `PATH`.
   and only the parser knows when to switch. Those modes don't exist yet, so characters such as `;`
   in lyrics raise a `SourceError`.
 - The parser keeps octaves as written. Inside `\relative` they depend on where a variable is used,
-  so they have to be worked out in a separate pass. The same goes for the pitch of a bare duration,
+  so `voice.nim` works them out in a separate pass. The same goes for the pitch of a bare duration,
   such as the second note in `c4 8`.
+- If skipping a command makes the notes or barlines wrong, add it to `MusicChanges` in
+  `commands.nim`. The export stops at those, while `--tree` only warns about them.
+- The export counts lengths in 1024th notes. Tuplets will need a number that can be divided by 3, 5
+  and so on.
+- The music has no line numbers, so errors in the export name the score and bar instead.
 - A chord is a note with several pitches. An empty one, `<>`, is an item of its own, so that a tie
   after it doesn't end up on the note before. The parser stops at `q` and at ties inside a chord
   such as `<c~ e>`, because skipping them would give wrong music.
