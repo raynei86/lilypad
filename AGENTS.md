@@ -71,7 +71,8 @@ newer version than the `nim` on your `PATH`.
   so `voice.nim` works them out in a separate pass. The same goes for the pitch of a bare duration,
   such as the second note in `c4 8`.
 - If skipping a command makes the notes or barlines wrong, add it to `MusicChanges` in
-  `commands.nim`. The export stops at those, while `--tree` only warns about them.
+  `commands.nim`, or to `BarProperties` if it is a property for `\set`. The export stops at those,
+  while `--tree` only warns about them.
 - The export counts lengths in 1024th notes. Tuplets will need a number that can be divided by 3, 5
   and so on.
 - The music has no line numbers, so errors in the export name the score and bar instead.
