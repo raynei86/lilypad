@@ -423,6 +423,15 @@ proc skipArguments(parser: var Parser, command: Token) =
 
 proc parseItem(parser: var Parser, items: var seq[Music])
 
+proc atMark(parser: Parser): bool =
+  ## Whether something comes next that belongs to the note before it.
+  parser.token.kind in Marks + {tkTilde} or (
+    parser.token.kind == tkCommand and (
+      parser.token.text == "rest" or parser.token.text.isNoteMark or
+      parser.token.text in parser.otherVariables
+    )
+  )
+
 proc parseMusic(parser: var Parser, after: string): seq[Music] =
   ## Reads the music that has to follow `after`. Adds nothing if that is a block of lyrics or
   ## something else that is not written as notes.
@@ -435,9 +444,12 @@ proc parseMusic(parser: var Parser, after: string): seq[Music] =
     goesOn =
       result.len == 0 and not (start.kind == tkCommand and start.text in OtherModes)
   # What follows a single note belongs to it, and not to the command before it.
-  while parser.token.kind in Marks + {tkTilde} or
-      (parser.token.kind == tkCommand and parser.token.text == "rest"):
+  var isDirected = false
+    # whether there is only a `-`, `^` or `_` so far, as in `^\markup`
+  while parser.atMark or (isDirected and parser.token.kind in {tkCommand, tkScheme}):
+    let mark = parser.token
     parser.parseItem(result)
+    isDirected = mark.kind in {tkDash, tkCaret, tkUnderscore} and parser.last == mark
 
 proc parseChord(parser: var Parser): Music =
   ## Reads a chord such as `<c e g>4`.

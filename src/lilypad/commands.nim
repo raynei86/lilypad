@@ -113,6 +113,24 @@ const
       "removeWithTag replaceWithTag slashedGrace unfolded void"
   )
 
+  # Commands that stand for a mark on the note before them.
+  NoteMarks = splitWhitespace(
+    "! ( ) - < > ^ = accent accentus arpeggio bachschleifer bendAfter breakDynamicSpan " &
+      "chordSlur circulus coda cr cresc dashBang dashDash dashDot dashHat dashLarger dashPlus " &
+      "dashUnderscore decr decresc dim downbow downmordent downprall endcr endcresc enddecr " &
+      "enddecresc enddim episemFinis episemInitium espressivo f fermata ff fff ffff fffff " &
+      "finger flageolet fp fz glide glissando halfopen harmonic haydnturn heel heelcircle " &
+      "henzelongfermata henzeshortfermata ictus laissezVibrer lheel lheeltoe lineprall " &
+      "longfermata ltoe ltoeheel marcato mf mordent mp n noBeam nonArpeggiato open p portato " &
+      "pp ppp pppp ppppp prall pralldown prallmordent prallprall prallup repeatTie " &
+      "reverseturn rfz rheel rheeltoe rightHandFinger rtoe rtoeheel segno semicirculus sf sff " &
+      "sfp sfz shortfermata signumcongruentiae slashturn snappizzicato sostenutoOff " &
+      "sostenutoOn sp spp staccatissimo staccato startGraceSlur startGroup startTextSpan " &
+      "startTrillSpan stopGraceSlur stopGroup stopTextSpan stopTrillSpan stopped sustainOff " &
+      "sustainOn tenuto thumb toe treCorde trill turn unaCorda upbow upmordent upprall " &
+      "varcoda varheel vartoe verylongfermata veryshortfermata vowelTransition"
+  )
+
   # Properties that change the barlines when they are set.
   BarProperties* = ["measureLength", "measurePosition", "timing"]
 
@@ -145,6 +163,9 @@ func isMarkupCommand*(command: string): bool =
 
 func markupArguments*(command: string): tuple[values, texts: int] =
   MarkupArguments.getOrDefault(command)
+
+func isNoteMark*(command: string): bool =
+  command in NoteMarks
 
 func changesMusic*(command: string): bool =
   ## Whether the notes or bars are wrong once this command is skipped.

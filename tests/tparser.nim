@@ -506,6 +506,22 @@ suite "repeats":
       "{ \\repeat unfold 2 { c4\\rest } c4 }"
     checkFails("{ \\repeat unfold 2 { c4 } ~ c }", 1, 27, "a tie has to follow a note")
 
+  test "marks and commands on a single note belong to it too":
+    let marks = [
+      "\\fermata", "\\p\\<", "\\bendAfter #-4", "\\mySfz", "-\\tweak color #red -.",
+      "^\\markup \\bold \"a\"", "-#(make-music 'ArticulationEvent)",
+    ]
+    for mark in marks:
+      checkpoint mark
+      check parsed(
+        "mySfz = #(make-dynamic-script \"sfz\")\n{ \\repeat unfold 2 c4" & mark &
+          " ~ c }"
+      ) == "{ \\repeat unfold 2 { c4 ~ } c4 }"
+    check parsed("\\repeat volta 2 c4\\fermata\\p \\alternative { d e }") ==
+      "\\repeat volta 2 { c4 \\alternative { d4 e4 } }"
+    check parsed("{ \\repeat unfold 2 c4-- \\clef bass d }") ==
+      "{ \\repeat unfold 2 { c4 } \\clef \"bass\" d4 }"
+
   test "\\volta says when an ending is played":
     let music = "\\alternative { \\volta 1,3 { d4 } \\volta 2 { e4 } }"
     check parsed("\\repeat volta 3 { c4 " & music & " }") ==
