@@ -1,6 +1,6 @@
 ## Reads one voice of music from LilyPond source text.
 
-import std/[bitops, math, options, rationals, sets, strutils, tables]
+import std/[bitops, math, options, rationals, sequtils, sets, strutils, tables]
 from std/unicode import runeLen
 import ./[commands, lexer, music, notenames]
 
@@ -232,9 +232,8 @@ proc parseLanguage(parser: var Parser) =
     parser.fail("note names in " & escape(name) & " are not supported")
   parser.advance()
 
-proc skipBlock(parser: var Parser): bool {.discardable.} =
-  ## Skips from an opening brace to the one that closes it. Returns whether there are any numbers
-  ## in between.
+proc skipBlock(parser: var Parser): seq[Token] {.discardable.} =
+  ## Skips from an opening brace to the one that closes it. Returns all of it.
   let start = parser.token
   var depth = 0
   while true:
@@ -243,12 +242,11 @@ proc skipBlock(parser: var Parser): bool {.discardable.} =
       inc depth
     of tkCloseBrace:
       dec depth
-    of tkInt:
-      result = true
     of tkEof:
       failAt(start.line, start.col, "unclosed {")
     else:
       discard
+    result.add parser.token
     parser.advance()
     if depth == 0:
       break
@@ -570,7 +568,11 @@ proc parseCommand(parser: var Parser, items: var seq[Music]) =
     failAt(command.line, command.col, "simultaneous music is not supported yet")
   elif command.text in Settings:
     if parser.token.kind == tkOpenBrace:
-      parser.skipBlock()
+      for token in parser.skipBlock():
+        if command.text in ["layout", "with"] and token.kind == tkWord and
+            token.text in BarProperties:
+          let setting = "setting " & token.text & " in \\" & command.text
+          parser.warnSkipped(token, setting, setting)
   elif command.text == "include" and parser.token.text in LanguageFiles:
     parser.parseLanguage()
   else:
@@ -595,7 +597,7 @@ proc parseCommand(parser: var Parser, items: var seq[Music]) =
     elif command.text == "repeat":
       items.add parser.parseRepeat()
     elif command.text in OtherModes and parser.token.kind == tkOpenBrace:
-      if parser.skipBlock():
+      if parser.skipBlock().anyIt(it.kind == tkInt):
         parser.durationLost = true
 
 proc parseItem(parser: var Parser, items: var seq[Music]) =

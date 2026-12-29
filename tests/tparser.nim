@@ -396,6 +396,21 @@ suite "unknown commands":
     ).len == 0
     check parsed("{ \\set Timing.measureLength = #3/4 c4 }") == "{ c4 }"
 
+  test "the same settings count in \\layout and \\with":
+    let layout = "{ c4 }\n\\layout { \\context { \\Score measureLength = #3/4 } }"
+    check unsupported(layout) == @["setting measureLength in \\layout"]
+    check "2:29: warning: skipped setting measureLength in \\layout" in warnings(layout)
+    check unsupported("\\new Score \\with { timing = ##f } { c4 }") ==
+      @["setting timing in \\with"]
+
+  test "but not where they do not change the bars":
+    for settings in [
+      "\\midi { \\context { \\Score measureLength = #3/4 } }",
+      "\\header { timing = \"x\" }",
+      "\\layout { \\context { \\Score \\omit BarNumber } }",
+    ]:
+      check warnings(settings & " { c4 }").len == 0
+
   test "so do functions that the file defines, if they are used":
     let triplet =
       "triplet = #(define-music-function (m) (ly:music?) #{ \\tuplet 3/2 $m #})\n"
