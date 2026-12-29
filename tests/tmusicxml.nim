@@ -239,6 +239,15 @@ suite "pickups":
     check bars("{ \\time 2/4 \\partial 2. c'4 d' e' f'2 }") ==
       @["C4/quarter D4/quarter E4/quarter", "F4/half"]
 
+  test "a time signature can only follow notes in the one at the start":
+    check bars("{ \\partial 2 c'4 \\time 3/4 d'4 e'2. }") ==
+      @["C4/quarter D4/quarter", "E4/half."]
+    checkFails "{ c'1 \\partial 2 d'4 \\time 3/4 e'4 f'2. }",
+      "bar 2: a time signature within a bar is not supported yet"
+
+  test "one without notes after it adds no bar":
+    check bars("{ c'1 \\partial 4 }") == @["C4/whole"]
+
 suite "ties":
   test "a tie goes to the same note only":
     check bars("{ c'4 ~ d' c' ~ c' }") ==

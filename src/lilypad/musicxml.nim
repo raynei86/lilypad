@@ -33,7 +33,7 @@ type
     bar: XmlNode ## The current bar, or nil before the first one.
     number: int ## The number of that bar.
     left: int ## What is left of it.
-    pickup: bool ## Whether `\partial` said how long it is.
+    pickup: int ## What `\partial` wants to be left at the next note, or 0.
     fullBar: int ## The length that the time signature asks for.
     attributes: array[Attribute, XmlNode] ## Changes to write before the next note.
 
@@ -93,12 +93,22 @@ iterator noteLengths(length: int): tuple[noteType: string, dots, length: int] =
     yield note
     left -= note.length
 
-proc startBar(writer: var Writer, length: int) =
+proc startBar(writer: var Writer) =
   inc writer.number
   writer.bar = element("measure").withAttributes({"number": $writer.number})
   writer.part.add writer.bar
-  writer.left = length
-  writer.pickup = false
+  writer.left = writer.fullBar
+
+proc startPickup(writer: var Writer) =
+  ## Ends the current bar after `\partial`, or makes the next one that long.
+  let isFirst = writer.bar.isNil
+  if writer.left == 0:
+    writer.startBar()
+  writer.left = writer.pickup
+  writer.pickup = 0
+  if isFirst:
+    writer.number = 0
+    writer.bar.attrs = {"number": "0", "implicit": "yes"}.toXmlAttributes
 
 proc writeAttributes(writer: var Writer) =
   let changes = element("attributes")
@@ -114,8 +124,10 @@ iterator bars(writer: var Writer, duration: Duration): tuple[length: int, full: 
   ## in the bar.
   var left = writer.length(duration)
   while left > 0:
-    if writer.left == 0:
-      writer.startBar(writer.fullBar)
+    if writer.pickup > 0:
+      writer.startPickup()
+    elif writer.left == 0:
+      writer.startBar()
     let length = min(left, writer.left)
     let full = writer.bar.len == 0 and length == writer.left
     writer.writeAttributes()
@@ -182,18 +194,6 @@ proc addRest(writer: var Writer, rest: Rest) =
           note.attrs = {"print-object": "no"}.toXmlAttributes
         writer.bar.add note
 
-proc startPickup(writer: var Writer, duration: Duration) =
-  ## Ends the current bar after `duration`, or makes the next one that long.
-  let length = writer.length(duration)
-  let isFirst = writer.bar.isNil
-  if writer.left == 0:
-    writer.startBar(length)
-  writer.left = length
-  writer.pickup = true
-  if isFirst:
-    writer.number = 0
-    writer.bar.attrs = {"number": "0", "implicit": "yes"}.toXmlAttributes
-
 proc setKey(writer: var Writer, key: Key) =
   # Counted in fifths from C major, where each one adds a sharp or takes away a flat.
   let step =
@@ -221,7 +221,8 @@ proc setKey(writer: var Writer, key: Key) =
   )
 
 proc setTime(writer: var Writer, time: TimeSignature) =
-  if writer.left > 0 and not writer.pickup:
+  # In LilyPond, only the pickup at the start keeps its length.
+  if writer.left > 0 and writer.number > 0:
     writer.fail("a time signature within a bar is not supported yet")
   let length = WholeNote * time.beats
   if length == 0 or length mod time.unit != 0:
@@ -322,7 +323,7 @@ proc toMusicXml*(score: seq[Music]): string =
       writer.addRest(item.rest)
       before = Note()
     of mkPartial:
-      writer.startPickup(item.partial)
+      writer.pickup = writer.length(item.partial)
     of mkKey:
       writer.setKey(item.key)
     of mkTime:
