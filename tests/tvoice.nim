@@ -172,6 +172,18 @@ suite "repeat signs":
     check voices("{ \\repeat volta 2 c'1 \\alternative { { } d' } e' }") ==
       @["|: c'1 :| [2 d'1 ] e'1"]
 
+  test "several endings without notes give a single sign":
+    check voices("{ \\repeat volta 3 c'1 \\alternative { d' { } e' } }") ==
+      @["|: c'1 [1 d'1 :|x3 [3 e'1 ]"]
+    check voices("{ \\repeat volta 3 c'1 \\alternative { { } { } d' } }") ==
+      @["|: c'1 :|x3 [3 d'1 ]"]
+    check voices("{ \\repeat volta 2 c'1 \\alternative { { } { } } d' }") ==
+      @["|: c'1 :| d'1"]
+
+  test "the sign before the endings only counts the times without one":
+    check voices("{ \\repeat volta 3 c'1 \\alternative { { } d' e' } }") ==
+      @["|: c'1 :| [2 d'1 :|x3 [3 e'1 ]"]
+
   test "an \\alternative may be empty":
     check voices("{ \\repeat volta 2 { c'1 \\alternative { } } }") == @["|: c'1 :|"]
 
@@ -189,6 +201,10 @@ suite "repeat signs":
       (
         "{ \\repeat volta 2 { c'1 \\alternative { d' e' } f' } }",
         "\\alternative is only supported at the end of a \\repeat",
+      ),
+      (
+        "{ \\repeat volta 3 c'1 \\alternative { \\volta 2 { } \\volta 1,3 d' } }",
+        "the endings of \\repeat volta 3 are not supported yet",
       ),
       (
         "{ \\repeat volta 2 { c'1 \\volta 1 d' } }",

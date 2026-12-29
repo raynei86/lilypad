@@ -82,19 +82,34 @@ func addWithSigns(
   ):
     fail("the endings of \\repeat volta " & $count & " are not supported yet")
 
-  let goBack = Music(kind: mkRepeatEnd, times: count)
   score.add Music(kind: mkRepeatStart)
   score.add body
-  for ending in endings:
+
+  # If the first endings have no notes, there is only a sign to go back that many times.
+  var first = 0
+  while first < endings.len and not endings[first].music.takesTime:
+    score.add endings[first].music
+    inc first
+  let early = endings[0 ..< first].mapIt(it.passes).concat.sorted
+  if early != toSeq(1 .. early.len):
+    fail("the endings of \\repeat volta " & $count & " are not supported yet")
+  if endings.len == 0:
+    score.add Music(kind: mkRepeatEnd, times: count)
+  elif first > 0:
+    score.add Music(kind: mkRepeatEnd, times: min(early.len + 1, count))
+
+  for ending in endings[first ..^ 1]:
     if ending.music.takesTime:
       score.add Music(kind: mkEndingStart, numbers: ending.passes)
-    score.add ending.music
-    if ending.passes != @[count]:
-      score.add goBack
-    elif ending.music.takesTime:
-      score.add Music(kind: mkEndingEnd)
-  if endings.len == 0:
-    score.add goBack
+      score.add ending.music
+      score.add(
+        if ending.passes == @[count]:
+          Music(kind: mkEndingEnd)
+        else:
+          Music(kind: mkRepeatEnd, times: count)
+      )
+    else:
+      score.add ending.music
 
 func add(
   score: var seq[Music], items: seq[Music], octaves: var Octaves, last: var seq[Pitch]
